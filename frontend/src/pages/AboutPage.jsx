@@ -44,7 +44,10 @@ export default function AboutPage() {
             <ul className="principles" role="list">
               {about.principles.map((p, i) => (
                 <li key={p.id}>
-                  <span className="principles__num">{String(i + 1).padStart(2, '0')}</span>
+                  {/* Decorative ordinal: screen readers skip it and go straight to the principle's heading. */}
+                  <span className="principles__num" aria-hidden="true">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
                   <div>
                     <h3>{p.title}</h3>
                     <p>{p.text}</p>

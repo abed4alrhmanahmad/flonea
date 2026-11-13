@@ -9,13 +9,25 @@
       name="description"
       content="FLONEA — skin-friendly duvet covers, pillows and bedding sets in carefully selected natural materials. Comfort your skin. Elevate your sleep."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500;600&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="preload" as="image" href="/images/hero-lg.jpg" imagesrcset="/images/hero-sm.jpg 700w, /images/hero-lg.jpg 1600w" imagesizes="100vw" />
+    <!-- Fonts are self-hosted (src/styles/fonts.css, files in public/fonts): no render-blocking third-party
+         stylesheet. Preload the Latin files every page uses so text doesn't swap late. -->
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/jost-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/cormorant-garamond-latin.woff2" crossorigin />
+    <script>
+      // Start the homepage hero image (the LCP) before the app's JavaScript runs — only on the homepage,
+      // so other pages don't download an image they never show.
+      if (location.pathname === '/') {
+        const l = document.createElement('link')
+        l.rel = 'preload'
+        l.as = 'image'
+        l.type = 'image/webp'
+        l.href = '/images/hero-lg.webp'
+        l.setAttribute('imagesrcset', '/images/hero-sm.webp 700w, /images/hero-md.webp 1100w, /images/hero-lg.webp 1600w')
+        l.setAttribute('imagesizes', '100vw')
+        l.setAttribute('fetchpriority', 'high')
+        document.head.appendChild(l)
+      }
+    </script>
     <title>FLONEA — Skin Friendly Bedding &amp; Pillow Collection</title>
   </head>
   <body>

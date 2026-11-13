@@ -1,12 +1,13 @@
 import { useCallback } from 'react'
-import { useCart } from '../context/CartContext.jsx'
+import { useCartActions } from '../context/CartContext.jsx'
 import { useWishlist } from '../context/WishlistContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { getDefaultSelection, describeSelection } from '../lib/variants.js'
 
 /** Add-to-cart / wishlist actions with consistent user feedback. */
 export function useShopActions() {
-  const { addLine } = useCart()
+  // Actions only: product cards using this hook shouldn't re-render on every cart change.
+  const { addLine } = useCartActions()
   const wishlist = useWishlist()
   const { notify } = useToast()
 

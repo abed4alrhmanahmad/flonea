@@ -58,6 +58,7 @@ Keep the terminal running while you use the site: the site is only reachable whi
 | `npm run lint`    | ESLint                                                         |
 | `npm test`        | Unit tests: pricing, variants, cart, filters, validation, the shared store, Admin rules and persistence |
 | `npm run images`  | Re-download product photography into `public/images`           |
+| `npm run images:webp` | Generate the WebP copies the site serves (needs Python 3 + Pillow) |
 
 ## Deploying to Vercel
 
@@ -131,10 +132,10 @@ src/
 
 ## Images
 
-Photography is free-licence Unsplash imagery, downloaded into `public/images/` (`<key>-sm.jpg` at 700px and `<key>-lg.jpg` at 1600px) and served with `srcset`. To use real FLONEA photography, replace those files, or add a key to `src/data/images.js` and reference it from a product's `images` or `colorImages`.
+Photography is free-licence Unsplash imagery, downloaded into `public/images/` (`<key>-sm.jpg` at 700px and `<key>-lg.jpg` at 1600px). Browsers are served WebP copies through `srcset` (`<key>-sm.webp` 700px, `<key>-md.webp` 1100px, `<key>-lg.webp` 1600px — about half the size, visually identical), generated from the JPGs by `npm run images:webp` (`scripts/make-webp.py`, Python 3 + Pillow). To use real FLONEA photography, replace the two JPG files **and run `npm run images:webp`** (otherwise the old WebP copies keep being shown), or add a key to `src/data/images.js` and reference it from a product's `images` or `colorImages`.
 
 ## Brand
 
-Logo: `src/assets/brand/flonea-logo.png`, the original file, unmodified (2172 × 724 PNG with a transparent background). It's rendered by `components/layout/Logo.jsx` in the header, mobile menu, footer and page loader. Size it with the `--logo-h` CSS variable (see `.logo` in `styles/layout.css`). The favicon is a separate square mark (`public/favicon.svg`), because the wide wordmark isn't legible at favicon sizes.
+Logo: `src/assets/brand/flonea-logo.png`, the original file, unmodified (2172 × 724 PNG with a transparent background). The site serves `flonea-logo.webp`, a lossless half-size copy made from it by `npm run images:webp` (identical at every size the logo is shown; ~24 KB instead of ~172 KB) — re-run that script if the PNG is replaced. It's rendered by `components/layout/Logo.jsx` in the header, mobile menu, footer and page loader. Size it with the `--logo-h` CSS variable (see `.logo` in `styles/layout.css`). The favicon is a separate square mark (`public/favicon.svg`), because the wide wordmark isn't legible at favicon sizes.
 
-Palette: White `#FFFFFF`, Champagne Gold `#C9AB78`, Warm Taupe `#B8AEA4`, Soft Beige `#DDC9BA`, Forest Green `#4D644F`, Black `#000000`. They are defined in `src/styles/tokens.css`. Headings use Cormorant Garamond and body text uses Jost (Google Fonts).
+Palette: White `#FFFFFF`, Champagne Gold `#C9AB78`, Warm Taupe `#B8AEA4`, Soft Beige `#DDC9BA`, Forest Green `#4D644F`, Black `#000000`. They are defined in `src/styles/tokens.css`. Headings use Cormorant Garamond and body text uses Jost — the Google Fonts files, self-hosted in `public/fonts` and declared in `src/styles/fonts.css` (SIL Open Font License), so no third-party stylesheet blocks rendering.

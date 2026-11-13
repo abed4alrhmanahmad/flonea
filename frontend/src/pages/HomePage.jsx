@@ -263,6 +263,8 @@ export default function HomePage() {
               {home.story.buttonLabel && (
                 <Link to={safePath(home.story.buttonTo, '/about')} className="btn btn--outline">
                   {home.story.buttonLabel}
+                  {/* A generic label like "Learn More" gets its context for screen readers and search engines. */}
+                  <span className="visually-hidden">: {[home.story.heading1, home.story.heading2].filter(Boolean).join(' ')}</span>
                 </Link>
               )}
             </div>

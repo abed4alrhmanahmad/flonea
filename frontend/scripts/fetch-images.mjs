@@ -34,5 +34,5 @@ for (const [key, { id }] of Object.entries(IMAGE_SOURCES)) {
     }
   }
 }
-console.log(failed ? `${failed} download(s) failed.` : 'All images ready.')
+console.log(failed ? `${failed} download(s) failed.` : 'All images ready. Run `npm run images:webp` to (re)generate the WebP copies the site serves.')
 process.exitCode = failed ? 1 : 0

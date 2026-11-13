@@ -31,7 +31,7 @@ export default function Layout() {
       <AnnouncementBar />
       <Header />
       <main id="main" tabIndex={-1}>
-        <Suspense fallback={<PageLoader />}>
+        <Suspense fallback={<PageLoader fillViewport />}>
           <Outlet />
         </Suspense>
       </main>

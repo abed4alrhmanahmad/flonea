@@ -263,11 +263,14 @@ function BuildASet() {
             </div>
 
             {set.errors.length > 0 ? (
-              <ul className="summary-card__errors" role="status" aria-label="Before you can add your set">
-                {set.errors.map((e) => (
-                  <li key={e.role}>{e.message}</li>
-                ))}
-              </ul>
+              // The live region wraps the list: role="status" on the <ul> itself hid its list semantics.
+              <div role="status" aria-label="Before you can add your set">
+                <ul className="summary-card__errors">
+                  {set.errors.map((e) => (
+                    <li key={e.role}>{e.message}</li>
+                  ))}
+                </ul>
+              </div>
             ) : (
               <Availability variant={{ stock: set.stock }} />
             )}

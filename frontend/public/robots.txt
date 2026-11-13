@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+# The demo Admin is not content for search engines.
+Disallow: /admin

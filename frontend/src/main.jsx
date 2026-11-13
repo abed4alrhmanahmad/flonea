@@ -1,4 +1,5 @@
 // Global styles first, so page-level stylesheets imported by components can build on them.
+import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/components.css'

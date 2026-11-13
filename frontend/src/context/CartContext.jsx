@@ -5,6 +5,9 @@ import { readStorage, STORAGE_KEYS, writeStorage } from '../lib/storage.js'
 import { useCatalog } from '../store/hooks.js'
 
 const CartContext = createContext(null)
+// The stable actions on their own: components that only add to the cart (every product card) don't
+// re-render whenever the cart's contents change.
+const CartActionsContext = createContext(null)
 
 export function CartProvider({ children }) {
   const [lines, setLines] = useState(() => sanitizeCart(readStorage(STORAGE_KEYS.cart, [])))
@@ -62,7 +65,20 @@ export function CartProvider({ children }) {
     [resolvedLines, unavailableLines, totals, addLine, updateQuantity, remove, removeUnavailable, clear],
   )
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>
+  const actions = useMemo(() => ({ addLine, updateQuantity, remove, clear }), [addLine, updateQuantity, remove, clear])
+
+  return (
+    <CartActionsContext.Provider value={actions}>
+      <CartContext.Provider value={value}>{children}</CartContext.Provider>
+    </CartActionsContext.Provider>
+  )
+}
+
+/** Only the cart actions ({ addLine, updateQuantity, remove, clear }); never changes, so it doesn't trigger re-renders. */
+export function useCartActions() {
+  const ctx = useContext(CartActionsContext)
+  if (!ctx) throw new Error('useCartActions must be used inside <CartProvider>')
+  return ctx
 }
 
 export function useCart() {

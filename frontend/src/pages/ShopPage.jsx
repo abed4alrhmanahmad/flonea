@@ -107,7 +107,11 @@ function Listing({ collection }) {
             <FilterPanel filters={filters} options={options} onToggle={toggleFilter} />
           </aside>
 
-          <section className="listing__main" aria-label="Products">
+          <section className="listing__main" aria-labelledby="listing-products-title">
+            {/* Keeps the heading order h1 → h2 → h3 (card titles) when the Filters sidebar is hidden on small screens. */}
+            <h2 id="listing-products-title" className="visually-hidden">
+              Products
+            </h2>
             <div className="toolbar">
               <form className="toolbar__search" role="search" onSubmit={(e) => e.preventDefault()}>
                 <Search size={16} aria-hidden="true" />

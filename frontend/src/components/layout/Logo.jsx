@@ -1,12 +1,15 @@
 import { Link } from 'react-router-dom'
-import logoSrc from '../../assets/brand/flonea-logo.png'
+// flonea-logo.webp is a lossless, half-size (1086 × 362) copy of the original flonea-logo.png, made by
+// `npm run images:webp`: identical pixels at every size the logo is shown (≤ 72px tall, up to 5× DPR),
+// ~24 KB instead of ~172 KB. The original PNG stays in src/assets/brand as the master file.
+import logoSrc from '../../assets/brand/flonea-logo.webp'
 import { useSettings } from '../../store/hooks.js'
 
-/** Intrinsic size of the original logo file (used to reserve space and avoid layout shift). */
-const LOGO_SIZE = { width: 2172, height: 724 }
+/** Intrinsic aspect ratio of the logo file (used to reserve space and avoid layout shift). */
+const LOGO_SIZE = { width: 1086, height: 362 }
 
 /**
- * The FLONEA wordmark (original file, unmodified). Size it with the `--logo-h` CSS variable;
+ * The FLONEA wordmark. Size it with the `--logo-h` CSS variable;
  * see `.logo` in styles/layout.css. A logo URL set in Admin → Settings replaces it.
  */
 export function LogoImage({ className = '', priority = false, alt = 'FLONEA' }) {

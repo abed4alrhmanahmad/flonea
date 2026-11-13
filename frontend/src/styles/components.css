@@ -147,6 +147,9 @@
 .empty-state__actions { display: flex; gap: var(--space-3); justify-content: center; flex-wrap: wrap; margin-top: var(--space-5); }
 
 .page-loader { min-height: 60vh; display: grid; place-items: center; }
+/* Same mark in the same place (centred in the top 60vh), but the loader fills the screen so the
+   footer stays below the fold until the page arrives — prevents a large layout shift. */
+.page-loader--fill { min-height: 100vh; grid-template-rows: 60vh; }
 .page-loader__mark { --logo-h: 72px; opacity: 0.55; animation: breathe 1.6s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.2; } }
 
@@ -339,6 +342,10 @@
 .product-card__image-link { display: block; position: relative; }
 .product-card__image-link .img-frame img { transition: transform 700ms var(--ease); }
 .product-card__alt { position: absolute !important; inset: 0; opacity: 0; transition: opacity 500ms var(--ease); }
+/* Touch screens never show the hover photo; without a layout box the lazy image is never downloaded. */
+@media (hover: none) {
+  .product-card__alt { display: none; }
+}
 @media (hover: hover) {
   .product-card:hover .product-card__alt { opacity: 1; }
   .product-card:hover .product-card__image-link .img-frame img { transform: scale(1.03); }

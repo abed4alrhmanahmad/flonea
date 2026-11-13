@@ -64,7 +64,8 @@ export default function CartPage() {
         </EmptyState>
         <section className="cart-page__suggest" aria-labelledby="suggest-title">
           <h2 id="suggest-title">Our Best Sellers</h2>
-          <ProductGrid products={products.filter((p) => p.bestSeller).slice(0, 4)} />
+          {/* Above the fold on wider screens (often the largest image), so load these first. */}
+          <ProductGrid products={products.filter((p) => p.bestSeller).slice(0, 4)} priorityCount={4} />
         </section>
       </div>
     )

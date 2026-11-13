@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
-    "images": "node scripts/fetch-images.mjs"
+    "images": "node scripts/fetch-images.mjs",
+    "images:webp": "python scripts/make-webp.py"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -4,9 +4,11 @@
  * Every image used on the site is referenced by a stable key (e.g. `duvetSage1`).
  * Files live in `public/images/<key>-sm.jpg` (700px wide) and `<key>-lg.jpg` (1600px wide)
  * and were downloaded from Unsplash (free licence) with `npm run images`.
+ * The browser is served WebP copies (`<key>-sm.webp` 700px, `-md.webp` 1100px, `-lg.webp` 1600px),
+ * generated from those JPGs by `npm run images:webp`; the JPG stays as the plain `src`.
  *
  * To use real FLONEA product photography, replace the two files for a key with
- * new files of the same name — or point `src` at a different location below.
+ * new files of the same name and run `npm run images:webp` — or point `src` at a different location below.
  *
  * Anywhere an image is referenced (products, collections, homepage content) the value may also be
  * an image URL: an absolute https:// address or a site path such as /images/my-photo.jpg.
@@ -75,14 +77,14 @@ export const isImageRef = (ref) => Boolean(IMAGE_SOURCES[ref]) || isImageUrl(ref
 export function getImage(key) {
   if (isImageUrl(key)) {
     const src = key.trim()
-    return { key: src, src, srcSm: src, srcSet: undefined, alt: '' }
+    return { key: src, src, srcSet: undefined, alt: '' }
   }
   const entry = IMAGE_SOURCES[key] ? key : 'hero'
   return {
     key: entry,
     src: `${BASE}/${entry}-lg.jpg`,
-    srcSm: `${BASE}/${entry}-sm.jpg`,
-    srcSet: `${BASE}/${entry}-sm.jpg 700w, ${BASE}/${entry}-lg.jpg 1600w`,
+    // WebP (every browser this build targets supports it); 1100w keeps phones from fetching the 1600w file.
+    srcSet: `${BASE}/${entry}-sm.webp 700w, ${BASE}/${entry}-md.webp 1100w, ${BASE}/${entry}-lg.webp 1600w`,
     alt: IMAGE_SOURCES[entry].alt,
   }
 }

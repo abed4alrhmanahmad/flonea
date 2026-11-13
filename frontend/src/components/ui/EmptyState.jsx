@@ -17,9 +17,10 @@ export default function EmptyState({ icon: Icon, title, children, actions, headi
   )
 }
 
-export function PageLoader() {
+/** `fillViewport`: reserve a full screen while a storefront page loads, so the footer isn't shown and then pushed down (layout shift). */
+export function PageLoader({ fillViewport = false }) {
   return (
-    <div className="page-loader" role="status" aria-live="polite">
+    <div className={`page-loader ${fillViewport ? 'page-loader--fill' : ''}`} role="status" aria-live="polite">
       <span className="logo page-loader__mark" aria-hidden="true">
         <LogoImage alt="" priority />
       </span>
