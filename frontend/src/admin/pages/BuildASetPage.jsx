@@ -49,24 +49,29 @@ export default function BuildASetPage() {
   const { notify } = useToast()
   const [draft, setDraft] = useState(() => deepClone(data.setBuilder))
   const [saved, setSaved] = useState(() => deepClone(data.setBuilder))
+  const [saving, setSaving] = useState(false)
   const dirty = !isEqualJson(draft, saved)
   useUnsavedChanges(dirty)
   const max = Number(draft.roles.pillow.maxQuantity)
   const maxError = Number.isInteger(max) && max >= 1 && max <= 10 ? undefined : 'Choose a whole number from 1 to 10.'
 
   const setRole = (id, patch) => setDraft((d) => ({ ...d, roles: { ...d.roles, [id]: { ...d.roles[id], ...patch } } }))
-  const save = () => {
-    if (maxError) return
+  const save = async () => {
+    if (maxError || saving) return
     const next = { roles: { pillow: { ...draft.roles.pillow, hint: draft.roles.pillow.hint.trim(), maxQuantity: max }, duvet: { ...draft.roles.duvet, hint: draft.roles.duvet.hint.trim(), maxQuantity: 1 } } }
-    updateSetBuilder(next)
+    setSaving(true)
+    const result = await updateSetBuilder(next)
+    setSaving(false)
+    if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t save the settings', message: result.error })
     setDraft(deepClone(next))
     setSaved(deepClone(next))
     notify({ title: 'Build a Set settings saved', message: 'The set builder uses them right away.' })
   }
 
-  const toggleEligible = (product, on) => {
-    const result = patchProduct(product.id, { setEligible: on }, `${on ? 'Made' : 'Removed'} “${product.name}” ${on ? 'eligible for' : 'from'} Build a Set.`)
-    if (result.ok) notify({ tone: on ? 'success' : 'info', title: on ? `“${product.name}” can be chosen in Build a Set` : `“${product.name}” removed from Build a Set`, message: on ? undefined : 'It can still be bought on its own.' })
+  const toggleEligible = async (product, on) => {
+    const result = await patchProduct(product.id, { setEligible: on }, `${on ? 'Made' : 'Removed'} “${product.name}” ${on ? 'eligible for' : 'from'} Build a Set.`)
+    if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t update the product', message: result.error })
+    notify({ tone: on ? 'success' : 'info', title: on ? `“${product.name}” can be chosen in Build a Set` : `“${product.name}” removed from Build a Set`, message: on ? undefined : 'It can still be bought on its own.' })
   }
 
   return (
@@ -113,8 +118,8 @@ export default function BuildASetPage() {
               </div>
             ))}
             <div className="adm-inline">
-              <button type="button" className="btn btn--sm" onClick={save} disabled={!dirty || Boolean(maxError)}>
-                Save settings
+              <button type="button" className="btn btn--sm" onClick={save} disabled={!dirty || Boolean(maxError) || saving}>
+                {saving ? 'Saving…' : 'Save settings'}
               </button>
               {dirty && (
                 <button type="button" className="text-btn" onClick={() => setDraft(deepClone(saved))}>

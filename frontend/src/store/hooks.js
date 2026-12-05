@@ -13,3 +13,7 @@ export const useCatalog = () => useStore().catalog
 export const useStoreData = () => useStore().data
 export const useContent = () => useStore().data.content
 export const useSettings = () => useStore().data.settings
+/** Payment methods offered at checkout (from the database). */
+export const usePaymentMethods = () => useStore().paymentMethods
+/** { source, ready, publicError, admin, adminError } — `ready` is true once live API data is shown. */
+export const useStoreStatus = () => useStore().status

@@ -13,25 +13,19 @@
          stylesheet. Preload the Latin files every page uses so text doesn't swap late. -->
     <link rel="preload" as="font" type="font/woff2" href="/fonts/jost-latin.woff2" crossorigin />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/cormorant-garamond-latin.woff2" crossorigin />
-    <script>
-      // Start the homepage hero image (the LCP) before the app's JavaScript runs — only on the homepage,
-      // so other pages don't download an image they never show.
-      if (location.pathname === '/') {
-        const l = document.createElement('link')
-        l.rel = 'preload'
-        l.as = 'image'
-        l.type = 'image/webp'
-        l.href = '/images/hero-lg.webp'
-        l.setAttribute('imagesrcset', '/images/hero-sm.webp 700w, /images/hero-md.webp 1100w, /images/hero-lg.webp 1600w')
-        l.setAttribute('imagesizes', '100vw')
-        l.setAttribute('fetchpriority', 'high')
-        document.head.appendChild(l)
-      }
-    </script>
+    <!-- Early start (src/boot/earlyStart.js, inlined by vite.config.js): requests the live store data and
+         preloads the page's main image while the app's JavaScript is still downloading. -->
+    <!-- flonea:early-start -->
     <title>FLONEA — Skin Friendly Bedding &amp; Pillow Collection</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app has started (React replaces it): the same loader as between pages. -->
+      <div class="page-loader page-loader--fill" role="status" aria-live="polite">
+        <span class="logo page-loader__mark" aria-hidden="true"><img class="logo__img" src="/src/assets/brand/flonea-logo.webp" srcset="/src/assets/brand/flonea-logo-sm.webp 543w, /src/assets/brand/flonea-logo.webp 1086w" sizes="200px" alt="" width="1086" height="362" decoding="async" fetchpriority="high" /></span>
+        <span class="visually-hidden">Loading FLONEA…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

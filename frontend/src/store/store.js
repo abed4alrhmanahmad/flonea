@@ -1,54 +1,81 @@
 /**
  * FLONEA frontend store — the single source of truth shared by the storefront and the Admin.
  *
- * Holds the editable catalog (products with their own sizes / colours / materials / variants),
- * collections, homepage & site content, store settings, Build a Set settings, demo orders and a
- * local activity history. Everything the storefront shows is derived from here, so an Admin change
- * is immediately what customers see.
+ * Holds the catalog (products with their own sizes / colours / materials / variants), collections,
+ * homepage & site content, store settings, Build a Set settings and — for a signed-in admin — orders
+ * and the activity history. Everything the storefront shows is derived from here.
  *
- * Persistence is LOCAL DEMO ONLY: data is saved to this browser's localStorage under its own keys
- * (cart, wishlist and set-builder keys are never touched). It is not a shared database, it is not
- * secure, and anyone using this browser can read or change it. To connect a backend later, replace
- * `load*` / `persist*` below with API calls — every mutation already goes through `commit()`.
+ * Data comes from the FLONEA API (backend/, Express + Supabase):
+ *   • Storefront: `loadStorefront()` reads the public catalog. Until it answers, the page renders from
+ *     the last catalog this browser received (localStorage cache) or, on a first visit, from the
+ *     bundled catalog in src/data — so the site appears instantly. Prices are always re-checked by the
+ *     server at checkout.
+ *   • Admin: `loadAdminData()` reads everything (drafts, disabled collections, orders, activity) with
+ *     the admin's session. Every mutation below is saved through the API first and only then applied
+ *     here; it resolves to { ok: true } or { ok: false, error }.
  *
  * Framework-agnostic: React reads it through the hooks in ./hooks.js (useSyncExternalStore).
  */
 import { buildCatalog, buildOptionIndex, buildProduct, variantKey } from '../lib/variants.js'
-import { readStorage, removeStorage, STORAGE_KEYS, writeStorage } from '../lib/storage.js'
-import { CORE_COLLECTION_IDS, createSeedData } from './seed.js'
-import { makeId, ORDER_STATUSES, sanitizeActivity, sanitizeOrder, sanitizeOrders, sanitizeStoreData } from './schema.js'
+import { setAttributes } from '../lib/attributes.js'
+import { LEGACY_STORAGE_KEYS, readStorage, removeStorage, STORAGE_KEYS, writeStorage } from '../lib/storage.js'
+import { adminRequest, storefrontApi } from '../lib/api.js'
+import { CORE_COLLECTION_IDS, createSeedData, DEFAULT_SETTINGS } from './seed.js'
+import { ORDER_STATUSES, sanitizeActivity, sanitizeAttributes, sanitizeOrder, sanitizeOrders, sanitizeStoreData } from './schema.js'
 
 export const STORE_SCHEMA_VERSION = 1
 const MAX_ACTIVITY = 200
+const ADMIN_REFRESH_MS = 60_000
+const PUBLIC_RETRY_MS = 30_000
+const PUBLIC_REFRESH_AFTER_MS = 5 * 60_000
 
 const clone = (v) => JSON.parse(JSON.stringify(v))
 const nowIso = () => new Date().toISOString()
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const fail = (error) => ({ ok: false, error })
+
+// The former browser-only demo kept catalog edits, demo orders and a demo login in localStorage. They
+// must never mix with live data, so they are removed once.
+for (const key of LEGACY_STORAGE_KEYS) removeStorage(key)
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
-function loadData() {
-  return sanitizeStoreData(readStorage(STORAGE_KEYS.store, null), createSeedData(), STORE_SCHEMA_VERSION)
+const cleanPaymentMethods = (list) =>
+  Array.isArray(list)
+    ? list.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string').map((m) => ({ id: m.id, name: m.name, description: typeof m.description === 'string' ? m.description : '' }))
+    : []
+
+function fromPayload(payload) {
+  return sanitizeStoreData({ version: STORE_SCHEMA_VERSION, ...payload }, createSeedData(), STORE_SCHEMA_VERSION)
 }
 
-function loadOrders() {
-  const orders = sanitizeOrders(readStorage(STORAGE_KEYS.orders, []))
-  // Before the orders log existed, checkout kept only the last demo order — bring it in once.
-  const last = sanitizeOrder(readStorage(STORAGE_KEYS.lastOrder, null))
-  if (last && !orders.some((o) => o.id === last.id)) orders.push(last)
-  return orders.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+function initialState() {
+  const cached = readStorage(STORAGE_KEYS.catalogCache, null)
+  if (cached?.version === STORE_SCHEMA_VERSION && cached.data) {
+    const { data: cachedData, issues } = fromPayload(cached.data)
+    if (!issues.length) return { data: cachedData, paymentMethods: cleanPaymentMethods(cached.data.paymentMethods), source: 'cache' }
+  }
+  return { data: createSeedData(), paymentMethods: [], source: 'bundled' }
 }
 
-let loaded = loadData()
-let data = loaded.data
-let loadIssues = loaded.issues
-let orders = loadOrders()
-let activity = sanitizeActivity(readStorage(STORAGE_KEYS.activity, []))
+const initial = initialState()
+let data = initial.data
+let paymentMethods = initial.paymentMethods
+/** 'bundled' | 'cache' (placeholder data) → 'api' (live public data) | 'admin' (live admin data). */
+let source = initial.source
+let loadIssues = []
+let publicLoadedAt = 0
+let publicError = null
+let admin = { status: 'idle', error: null }
+let orders = []
+let activity = []
 let lastSave = { ok: true, at: null }
-let actor = 'admin'
 let snapshot = makeSnapshot()
 const listeners = new Set()
 
 function makeCatalog(d) {
+  // Store Attributes first: every label, swatch, category and "active" check below reads from them.
+  setAttributes(d.attributes)
   const all = buildCatalog(d.products)
   const allById = Object.fromEntries(all.map((p) => [p.id, p]))
   // Storefront view: active products that can actually be bought.
@@ -68,16 +95,55 @@ function makeCatalog(d) {
     collections,
     collectionsById: Object.fromEntries(collections.map((c) => [c.id, c])),
     optionIndex: buildOptionIndex(products),
+    /** Store Attributes ({ categories, sizes, colors, materials }) and categories by id. */
+    attributes: d.attributes,
+    categoriesById: Object.fromEntries(d.attributes.categories.map((c) => [c.id, c])),
   }
 }
 
-function makeSnapshot() {
-  return { data, catalog: makeCatalog(data), orders, activity, lastSave, loadIssues }
+function makeSnapshot(previous) {
+  // The catalog is rebuilt only when the data changed (orders / activity updates don't rebuild it).
+  const catalog = previous && previous.data === data ? previous.catalog : makeCatalog(data)
+  return {
+    data,
+    catalog,
+    orders,
+    activity,
+    lastSave,
+    loadIssues,
+    paymentMethods,
+    status: {
+      source,
+      /** True once live data from the API is shown (carts and set drafts are then checked against it). */
+      ready: source === 'api' || source === 'admin',
+      publicError,
+      admin: admin.status,
+      adminError: admin.error,
+    },
+  }
 }
 
 function emit() {
-  snapshot = makeSnapshot()
+  snapshot = makeSnapshot(snapshot)
   for (const fn of listeners) fn()
+}
+
+/** Keeps unchanged parts of the data identical, so screens and editors don't re-render or reset. */
+function mergeData(prev, next) {
+  const products = next.products.map((p) => {
+    const old = prev.products.find((x) => x.id === p.id)
+    return old && sameJson(old, p) ? old : p
+  })
+  const merged = {
+    attributes: sameJson(prev.attributes, next.attributes) ? prev.attributes : next.attributes,
+    products: products.length === prev.products.length && products.every((p, i) => p === prev.products[i]) ? prev.products : products,
+    collections: sameJson(prev.collections, next.collections) ? prev.collections : next.collections,
+    content: Object.fromEntries(Object.keys(next.content).map((k) => [k, sameJson(prev.content[k], next.content[k]) ? prev.content[k] : next.content[k]])),
+    settings: sameJson(prev.settings, next.settings) ? prev.settings : next.settings,
+    setBuilder: sameJson(prev.setBuilder, next.setBuilder) ? prev.setBuilder : next.setBuilder,
+  }
+  if (Object.keys(merged.content).every((k) => merged.content[k] === prev.content[k])) merged.content = prev.content
+  return Object.keys(merged).every((k) => merged[k] === prev[k]) ? prev : merged
 }
 
 export function subscribe(fn) {
@@ -90,6 +156,8 @@ export const getCatalog = () => snapshot.catalog
 export const getStoreData = () => data
 export const getSettings = () => data.settings
 export const getContent = () => data.content
+/** Payment methods customers can choose at checkout (from the database; today Cash on Delivery). */
+export const getPaymentMethods = () => paymentMethods
 
 /** Storefront lookups: only active, purchasable products. */
 export const getProducts = () => snapshot.catalog.products
@@ -98,48 +166,148 @@ export const getProductBySlug = (slug) => snapshot.catalog.bySlug[slug] ?? null
 /** Any product, whatever its status (Admin, and labels for items set aside in a cart). */
 export const getAnyProductById = (id) => snapshot.catalog.allById[id] ?? null
 
-/** Who the activity history attributes changes to (set by the Admin session). */
-export const setActivityActor = (name) => {
-  actor = name || 'admin'
+// ─── Loading ─────────────────────────────────────────────────────────────────
+
+let publicPromise = null
+let publicRetry = null
+
+/** Loads (or refreshes) the public catalog. Never replaces the Admin's fuller data. */
+export function loadStorefront({ force = false } = {}) {
+  if (source === 'admin') return Promise.resolve(snapshot)
+  if (publicPromise && !force) return publicPromise
+  clearTimeout(publicRetry)
+  publicPromise = storefrontApi
+    .load()
+    .then((payload) => {
+      if (source === 'admin') return
+      const { data: next, issues } = fromPayload(payload)
+      data = mergeData(data, next)
+      paymentMethods = cleanPaymentMethods(payload.paymentMethods)
+      loadIssues = issues
+      source = 'api'
+      publicError = null
+      publicLoadedAt = Date.now()
+      const { attributes, products, collections, content, settings, setBuilder } = payload
+      writeStorage(STORAGE_KEYS.catalogCache, { version: STORE_SCHEMA_VERSION, savedAt: nowIso(), data: { attributes, products, collections, content, settings, setBuilder, paymentMethods: payload.paymentMethods } })
+      emit()
+    })
+    .catch((error) => {
+      // The site keeps working from the data it has; try again shortly.
+      publicError = error.message
+      publicRetry = setTimeout(() => loadStorefront(), PUBLIC_RETRY_MS)
+      emit()
+    })
+    .finally(() => {
+      publicPromise = null
+    })
+  return publicPromise
 }
 
-// Keep several tabs in sync: an Admin tab's edits show up in an open storefront tab.
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key === null || e.key === STORAGE_KEYS.store) {
-      loaded = loadData()
-      data = loaded.data
-      loadIssues = loaded.issues
-    }
-    if (e.key === null || e.key === STORAGE_KEYS.orders || e.key === STORAGE_KEYS.lastOrder) orders = loadOrders()
-    if (e.key === null || e.key === STORAGE_KEYS.activity) activity = sanitizeActivity(readStorage(STORAGE_KEYS.activity, []))
-    if (e.key === null || [STORAGE_KEYS.store, STORAGE_KEYS.orders, STORAGE_KEYS.lastOrder, STORAGE_KEYS.activity].includes(e.key)) emit()
+let adminRefreshTimer = null
+let adminPoll = null
+let adminLoading = null
+
+/** Loads everything the Admin manages, with the signed-in admin's session (one load at a time). */
+export function loadAdminData({ silent = false } = {}) {
+  adminLoading ??= fetchAdminData({ silent }).finally(() => {
+    adminLoading = null
+  })
+  return adminLoading
+}
+
+async function fetchAdminData({ silent }) {
+  if (!silent) {
+    admin = { status: 'loading', error: null }
+    emit()
+  }
+  try {
+    const [store, orderList, activityList] = await Promise.all([adminRequest('/store'), adminRequest('/orders'), adminRequest('/activity')])
+    const { data: next, issues } = fromPayload(store)
+    data = mergeData(data, next)
+    loadIssues = issues
+    const nextOrders = sanitizeOrders(orderList.orders)
+    if (!sameJson(nextOrders, orders)) orders = nextOrders
+    const nextActivity = sanitizeActivity(activityList.activity)
+    if (!sameJson(nextActivity, activity)) activity = nextActivity
+    source = 'admin'
+    admin = { status: 'ready', error: null }
+    startAdminPolling()
+  } catch (error) {
+    // A silent refresh keeps showing what is loaded; a first load shows the error.
+    admin = silent && admin.status === 'ready' ? admin : { status: 'error', error: error.message }
+  }
+  emit()
+  return snapshot
+}
+
+function startAdminPolling() {
+  if (adminPoll || typeof document === 'undefined') return
+  adminPoll = setInterval(() => {
+    if (source === 'admin' && document.visibilityState === 'visible') loadAdminData({ silent: true })
+  }, ADMIN_REFRESH_MS)
+}
+
+/** Reconciles with the database shortly after a change (other tabs, orders placed meanwhile). */
+function scheduleAdminRefresh() {
+  clearTimeout(adminRefreshTimer)
+  adminRefreshTimer = setTimeout(() => {
+    if (source === 'admin') loadAdminData({ silent: true })
+  }, 1500)
+}
+
+/** Signing out: forget admin-only data (drafts, orders, activity) and show public data again. */
+export function clearAdminData() {
+  clearInterval(adminPoll)
+  clearTimeout(adminRefreshTimer)
+  adminPoll = null
+  const wasAdmin = source === 'admin'
+  orders = []
+  activity = []
+  admin = { status: 'idle', error: null }
+  lastSave = { ok: true, at: null }
+  if (wasAdmin) {
+    source = 'cache'
+    emit()
+    loadStorefront({ force: true })
+  } else emit()
+}
+
+if (typeof document !== 'undefined') {
+  // Long-open storefront tabs pick up Admin changes when the visitor comes back to them.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && source !== 'admin' && Date.now() - publicLoadedAt > PUBLIC_REFRESH_AFTER_MS) loadStorefront()
   })
 }
 
-// ─── Persistence & activity ──────────────────────────────────────────────────
+// ─── Saving ──────────────────────────────────────────────────────────────────
 
-function persistData() {
-  return writeStorage(STORAGE_KEYS.store, { version: STORE_SCHEMA_VERSION, savedAt: nowIso(), ...data })
-}
-
-function logActivity(entry) {
+function pushActivity(entry) {
   if (!entry) return
-  activity = [{ id: makeId('act'), at: nowIso(), actor: entry.actor ?? actor, type: entry.type, message: entry.message, target: entry.target ?? { kind: '', id: '' } }, ...activity].slice(0, MAX_ACTIVITY)
-  writeStorage(STORAGE_KEYS.activity, activity)
+  const [clean] = sanitizeActivity([entry])
+  if (clean) activity = [clean, ...activity.filter((a) => a.id !== clean.id)].slice(0, MAX_ACTIVITY)
 }
 
-/** Applies a change to the editable data, saves it and notifies subscribers. */
-function commit(nextData, entry) {
-  data = nextData
-  const persisted = persistData()
-  lastSave = { ok: persisted, at: nowIso() }
-  logActivity(entry)
-  emit()
-  return { ok: true, persisted }
+/** Runs one API save; on success applies the change locally, records it and schedules a re-sync. */
+async function save(call, apply) {
+  try {
+    const response = await call()
+    const extra = apply(response) ?? {}
+    pushActivity(response?.activity)
+    lastSave = { ok: true, at: nowIso() }
+    emit()
+    scheduleAdminRefresh()
+    return { ok: true, persisted: true, ...extra }
+  } catch (error) {
+    lastSave = { ok: false, at: nowIso(), error: error.message }
+    emit()
+    if (error.status === 409 || error.status === 404) scheduleAdminRefresh()
+    return fail(error.message || 'The change could not be saved. Please try again.')
+  }
 }
 
-const fail = (error) => ({ ok: false, error })
+const setData = (next) => {
+  data = next
+}
 
 // ─── Products ────────────────────────────────────────────────────────────────
 
@@ -184,40 +352,64 @@ function withCollectionMembership(collections, productId, collectionIds) {
   })
 }
 
-export function createProduct(product, { collectionIds } = {}) {
-  if (data.products.some((p) => p.id === product.id)) return fail('A product with this id already exists.')
-  if (data.products.some((p) => p.slug === product.slug)) return fail('Another product already uses this URL slug.')
-  const next = pruneVariantSettings({ ...clone(product), updatedAt: nowIso() })
-  const result = commit(
-    { ...data, products: [...data.products, next], collections: withCollectionMembership(data.collections, next.id, collectionIds ?? []) },
-    { type: 'product.create', message: `Created product “${next.name}” (${next.status}).`, target: { kind: 'product', id: next.id } },
-  )
-  return { ...result, id: next.id }
+const replaceProduct = (product) => {
+  if (!product) return
+  const exists = data.products.some((p) => p.id === product.id)
+  setData({ ...data, products: exists ? data.products.map((p) => (p.id === product.id ? product : p)) : [...data.products, product] })
 }
 
-export function updateProduct(id, product, { collectionIds, message } = {}) {
-  const current = findEditableProduct(id)
-  if (!current) return fail('This product no longer exists.')
-  if (data.products.some((p) => p.id !== id && p.slug === product.slug)) return fail('Another product already uses this URL slug.')
-  const next = pruneVariantSettings({ ...clone(product), id, updatedAt: nowIso() })
-  return commit(
-    { ...data, products: data.products.map((p) => (p.id === id ? next : p)), collections: withCollectionMembership(data.collections, id, collectionIds) },
-    { type: 'product.update', message: message ?? `Updated product “${next.name}”.`, target: { kind: 'product', id } },
+const forApi = ({ updatedAt: _u, ...product }) => product
+
+export function createProduct(product, { collectionIds, message } = {}) {
+  if (data.products.some((p) => p.id === product.id)) return Promise.resolve(fail('A product with this id already exists.'))
+  if (data.products.some((p) => p.slug === product.slug)) return Promise.resolve(fail('Another product already uses this URL slug.'))
+  const next = pruneVariantSettings(clone(product))
+  return save(
+    () => adminRequest('/products', { method: 'POST', body: { product: forApi(next), collectionIds: collectionIds ?? [], message } }),
+    (res) => {
+      replaceProduct(res.product)
+      setData({ ...data, collections: withCollectionMembership(data.collections, next.id, collectionIds ?? []) })
+      return { id: next.id }
+    },
   )
 }
+
+/**
+ * Saves a product. `base` is the product as the editor first loaded it: only the variant settings the
+ * admin changed since then are written, so stock that orders reserved meanwhile is never overwritten.
+ */
+export function updateProduct(id, product, { collectionIds, message, base } = {}) {
+  const current = findEditableProduct(id)
+  if (!current) return Promise.resolve(fail('This product no longer exists.'))
+  if (data.products.some((p) => p.id !== id && p.slug === product.slug)) return Promise.resolve(fail('Another product already uses this URL slug.'))
+  const next = pruneVariantSettings({ ...clone(product), id })
+  return save(
+    () => adminRequest(`/products/${encodeURIComponent(id)}`, { method: 'PUT', body: { product: forApi(next), base: { variantSettings: (base ?? current).variantSettings ?? {} }, collectionIds, message } }),
+    (res) => {
+      replaceProduct(res.product)
+      setData({ ...data, collections: withCollectionMembership(data.collections, id, collectionIds) })
+    },
+  )
+}
+
+const PATCHABLE = ['status', 'featured', 'bestSeller', 'isNew', 'setEligible']
 
 /** Small field changes from lists (status, flags, eligibility) without opening the editor. */
 export function patchProduct(id, patch, message) {
   const current = findEditableProduct(id)
-  if (!current) return fail('This product no longer exists.')
-  return updateProduct(id, { ...current, ...patch }, { message })
+  if (!current) return Promise.resolve(fail('This product no longer exists.'))
+  if (!Object.keys(patch).every((k) => PATCHABLE.includes(k))) return updateProduct(id, { ...current, ...patch }, { message })
+  return save(
+    () => adminRequest(`/products/${encodeURIComponent(id)}`, { method: 'PATCH', body: { patch, message } }),
+    (res) => replaceProduct(res.product ?? { ...current, ...patch }),
+  )
 }
 
 export function duplicateProduct(id) {
-  const source = findEditableProduct(id)
-  if (!source) return fail('This product no longer exists.')
-  const newId = uniqueProductId(`${source.slug}-copy`)
-  const copy = { ...clone(source), id: newId, slug: newId, name: `${source.name} (Copy)`, status: 'draft', createdAt: nowIso().slice(0, 10) }
+  const original = findEditableProduct(id)
+  if (!original) return Promise.resolve(fail('This product no longer exists.'))
+  const newId = uniqueProductId(`${original.slug}-copy`)
+  const copy = { ...clone(original), id: newId, slug: newId, name: `${original.name} (Copy)`, status: 'draft', createdAt: nowIso().slice(0, 10) }
   const collectionIds = data.collections.filter((c) => c.productIds.includes(id)).map((c) => c.id)
   return createProduct(copy, { collectionIds })
 }
@@ -227,48 +419,77 @@ export const bundlesUsing = (id) => data.products.filter((p) => p.bundle?.compon
 
 export function deleteProduct(id) {
   const current = findEditableProduct(id)
-  if (!current) return fail('This product no longer exists.')
+  if (!current) return Promise.resolve(fail('This product no longer exists.'))
   const sets = bundlesUsing(id)
-  if (sets.length) return fail(`“${current.name}” is part of ${sets.map((s) => `“${s.name}”`).join(', ')}. Remove it from those sets first, or archive it instead.`)
-  const products = data.products.filter((p) => p.id !== id).map((p) => (p.relatedProducts.includes(id) ? { ...p, relatedProducts: p.relatedProducts.filter((r) => r !== id) } : p))
-  const collections = data.collections.map((c) => (c.productIds.includes(id) ? { ...c, productIds: c.productIds.filter((p) => p !== id) } : c))
-  const content = clone(data.content)
-  for (const tab of content.home.popular.tabs) tab.order = tab.order.filter((p) => p !== id)
-  return commit({ ...data, products, collections, content }, { type: 'product.delete', message: `Deleted product “${current.name}”.`, target: { kind: 'product', id } })
+  if (sets.length) return Promise.resolve(fail(`“${current.name}” is part of ${sets.map((s) => `“${s.name}”`).join(', ')}. Remove it from those sets first, or archive it instead.`))
+  return save(
+    () => adminRequest(`/products/${encodeURIComponent(id)}`, { method: 'DELETE', body: { message: `Deleted product “${current.name}”.` } }),
+    () => {
+      const products = data.products.filter((p) => p.id !== id).map((p) => (p.relatedProducts.includes(id) ? { ...p, relatedProducts: p.relatedProducts.filter((r) => r !== id) } : p))
+      const collections = data.collections.map((c) => (c.productIds.includes(id) ? { ...c, productIds: c.productIds.filter((p) => p !== id) } : c))
+      const content = clone(data.content)
+      for (const tab of content.home.popular.tabs) tab.order = tab.order.filter((p) => p !== id)
+      setData({ ...data, products, collections, content })
+    },
+  )
 }
 
 // ─── Variants & inventory ────────────────────────────────────────────────────
 
-function updateVariantSetting(productId, key, patch, message) {
+function updateVariantSetting(productId, selection, patch, message) {
   const product = findEditableProduct(productId)
-  if (!product || product.bundle) return fail('Stock for ready-made sets comes from the products they contain.')
-  const current = { ...(product.variantSettings?.[key] ?? {}), ...patch }
-  for (const k of Object.keys(current)) if (current[k] === null || current[k] === undefined) delete current[k]
-  const variantSettings = { ...product.variantSettings, [key]: current }
-  if (!Object.keys(current).length) delete variantSettings[key]
-  return commit(
-    { ...data, products: data.products.map((p) => (p.id === productId ? { ...p, variantSettings, updatedAt: nowIso() } : p)) },
-    { type: 'inventory.update', message, target: { kind: 'product', id: productId } },
+  if (!product || product.bundle) return Promise.resolve(fail('Stock for ready-made sets comes from the products they contain.'))
+  return save(
+    () => adminRequest(`/products/${encodeURIComponent(productId)}/variant`, { method: 'PATCH', body: { selection, ...patch, message } }),
+    (res) => replaceProduct(res.product),
   )
 }
 
 /** Sets a variant's stock. Quantities must be whole numbers ≥ 0. */
 export function setVariantStock(productId, selection, quantity) {
   const qty = Number(quantity)
-  if (!Number.isInteger(qty) || qty < 0) return fail('Stock must be a whole number of 0 or more.')
+  if (!Number.isInteger(qty) || qty < 0) return Promise.resolve(fail('Stock must be a whole number of 0 or more.'))
   const product = findEditableProduct(productId)
-  return updateVariantSetting(productId, variantKey(selection), { stock: qty }, `Set stock of “${product?.name}” ${variantKey(selection).replaceAll('|', ' / ')} to ${qty}.`)
+  return updateVariantSetting(productId, selection, { stock: qty }, `Set stock of “${product?.name}” ${variantKey(selection).replaceAll('|', ' / ')} to ${qty}.`)
 }
 
 /** Offers or withdraws one variant (withdrawn variants can't be selected or bought). */
 export function setVariantAvailable(productId, selection, available) {
   const product = findEditableProduct(productId)
-  return updateVariantSetting(
-    productId,
-    variantKey(selection),
-    { available: available ? null : false },
-    `${available ? 'Offered' : 'Withdrew'} “${product?.name}” ${variantKey(selection).replaceAll('|', ' / ')}.`,
+  return updateVariantSetting(productId, selection, { available: Boolean(available) }, `${available ? 'Offered' : 'Withdrew'} “${product?.name}” ${variantKey(selection).replaceAll('|', ' / ')}.`)
+}
+
+// ─── Store Attributes ────────────────────────────────────────────────────────
+
+const ATTRIBUTE_NOUN = { categories: 'category', sizes: 'size', colors: 'colour', materials: 'material' }
+
+/** Applies the attributes the server returned after a change (labels everywhere update at once). */
+function applyAttributes(res) {
+  setData({ ...data, attributes: sanitizeAttributes(res?.attributes, data.attributes) })
+}
+
+/** Creates (`isNew`) or updates a category, size, colour or material. Ids never change. */
+export function saveAttribute(kind, attribute, { isNew = false } = {}) {
+  const list = data.attributes[kind]
+  if (!list) return Promise.resolve(fail('Unknown attribute type.'))
+  const exists = list.some((a) => a.id === attribute.id)
+  if (isNew && exists) return Promise.resolve(fail(`Another ${ATTRIBUTE_NOUN[kind]} already uses the id “${attribute.id}”. Choose another name.`))
+  if (!isNew && !exists) return Promise.resolve(fail('This item no longer exists.'))
+  const body = { attribute: clone(attribute) }
+  return save(
+    () => (isNew ? adminRequest(`/attributes/${kind}`, { method: 'POST', body }) : adminRequest(`/attributes/${kind}/${encodeURIComponent(attribute.id)}`, { method: 'PUT', body })),
+    applyAttributes,
   )
+}
+
+/** Deletes an attribute nothing uses (the server and database refuse anything in use). */
+export function deleteAttribute(kind, id) {
+  return save(() => adminRequest(`/attributes/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' }), applyAttributes)
+}
+
+/** Saves a new display order for one attribute list. */
+export function reorderAttributes(kind, ids) {
+  return save(() => adminRequest(`/attributes/${kind}/reorder`, { method: 'POST', body: { ids } }), applyAttributes)
 }
 
 // ─── Collections ─────────────────────────────────────────────────────────────
@@ -279,148 +500,134 @@ export function setVariantAvailable(productId, selection, available) {
  */
 export function saveCollection(collection, { isNew = false, previousId = collection.id } = {}) {
   const exists = (id) => data.collections.some((c) => c.id === id)
-  if (isNew && exists(collection.id)) return fail('Another collection already uses this URL slug.')
-  if (!isNew && !exists(previousId)) return fail('This collection no longer exists.')
+  if (isNew && exists(collection.id)) return Promise.resolve(fail('Another collection already uses this URL slug.'))
+  if (!isNew && !exists(previousId)) return Promise.resolve(fail('This collection no longer exists.'))
   const renamed = !isNew && previousId !== collection.id
-  if (renamed && CORE_COLLECTION_IDS.includes(previousId)) return fail('Core collection URLs can’t change — they are linked across the storefront.')
-  if (renamed && exists(collection.id)) return fail('Another collection already uses this URL slug.')
+  if (renamed && CORE_COLLECTION_IDS.includes(previousId)) return Promise.resolve(fail('Core collection URLs can’t change — they are linked across the storefront.'))
+  if (renamed && exists(collection.id)) return Promise.resolve(fail('Another collection already uses this URL slug.'))
   const next = clone(collection)
-  const collections = isNew ? [...data.collections, next] : data.collections.map((c) => (c.id === previousId ? next : c))
-  let content = data.content
-  if (renamed) {
-    content = clone(data.content)
-    for (const card of content.home.categories.cards) if (card.collectionId === previousId) card.collectionId = next.id
-    for (const chip of content.home.colors.chips) if (chip.collectionId === previousId) chip.collectionId = next.id
-  }
-  return commit(
-    { ...data, collections, content },
-    {
-      type: isNew ? 'collection.create' : 'collection.update',
-      message: `${isNew ? 'Created' : 'Updated'} collection “${next.title}”${renamed ? ` (URL /collections/${previousId} → /collections/${next.id})` : ''}.`,
-      target: { kind: 'collection', id: next.id },
+  const message = `${isNew ? 'Created' : 'Updated'} collection “${next.title}”${renamed ? ` (URL /collections/${previousId} → /collections/${next.id})` : ''}.`
+  return save(
+    () =>
+      isNew
+        ? adminRequest('/collections', { method: 'POST', body: { collection: next, message } })
+        : adminRequest(`/collections/${encodeURIComponent(previousId)}`, { method: 'PUT', body: { collection: next, message } }),
+    (res) => {
+      const saved = res.collection ?? next
+      const collections = isNew ? [...data.collections, saved] : data.collections.map((c) => (c.id === previousId ? saved : c))
+      let content = data.content
+      if (renamed) {
+        content = clone(data.content)
+        for (const card of content.home.categories.cards) if (card.collectionId === previousId) card.collectionId = saved.id
+        for (const chip of content.home.colors.chips) if (chip.collectionId === previousId) chip.collectionId = saved.id
+      }
+      setData({ ...data, collections, content })
     },
   )
 }
 
 export function deleteCollection(id) {
-  if (CORE_COLLECTION_IDS.includes(id)) return fail('Core collections are linked across the storefront and can’t be deleted. Disable it instead.')
+  if (CORE_COLLECTION_IDS.includes(id)) return Promise.resolve(fail('Core collections are linked across the storefront and can’t be deleted. Disable it instead.'))
   const current = data.collections.find((c) => c.id === id)
-  if (!current) return fail('This collection no longer exists.')
-  const content = clone(data.content)
-  content.home.categories.cards = content.home.categories.cards.filter((card) => card.collectionId !== id)
-  for (const chip of content.home.colors.chips) if (chip.collectionId === id) chip.collectionId = ''
-  return commit(
-    { ...data, collections: data.collections.filter((c) => c.id !== id), content },
-    { type: 'collection.delete', message: `Deleted collection “${current.title}”.`, target: { kind: 'collection', id } },
+  if (!current) return Promise.resolve(fail('This collection no longer exists.'))
+  return save(
+    () => adminRequest(`/collections/${encodeURIComponent(id)}`, { method: 'DELETE', body: { message: `Deleted collection “${current.title}”.` } }),
+    () => {
+      const content = clone(data.content)
+      content.home.categories.cards = content.home.categories.cards.filter((card) => card.collectionId !== id)
+      for (const chip of content.home.colors.chips) if (chip.collectionId === id) chip.collectionId = ''
+      setData({ ...data, collections: data.collections.filter((c) => c.id !== id), content })
+    },
   )
 }
 
 // ─── Content, settings, Build a Set ──────────────────────────────────────────
 
 export function updateContent(section, value, message) {
-  return commit({ ...data, content: { ...data.content, [section]: clone(value) } }, { type: 'content.update', message: message ?? `Updated ${section} content.`, target: { kind: 'content', id: section } })
+  const next = clone(value)
+  return save(
+    () => adminRequest(`/content/${encodeURIComponent(section)}`, { method: 'PUT', body: { value: next, message: message ?? `Updated ${section} content.` } }),
+    () => setData({ ...data, content: { ...data.content, [section]: next } }),
+  )
 }
 
 export function updateSettings(settings, message = 'Updated store settings.') {
-  return commit({ ...data, settings: clone(settings) }, { type: 'settings.update', message, target: { kind: 'settings', id: '' } })
+  const next = clone(settings)
+  return save(
+    () => adminRequest('/settings', { method: 'PUT', body: { settings: next, message } }),
+    (res) => setData({ ...data, settings: res.settings ?? next }),
+  )
 }
 
 export function updateSetBuilder(setBuilder, message = 'Updated Build a Set settings.') {
-  return commit({ ...data, setBuilder: clone(setBuilder) }, { type: 'setBuilder.update', message, target: { kind: 'setBuilder', id: '' } })
+  const next = clone(setBuilder)
+  return save(
+    () => adminRequest('/set-builder', { method: 'PUT', body: { setBuilder: next, message } }),
+    () => setData({ ...data, setBuilder: next }),
+  )
 }
 
-/** Restores factory defaults: 'catalog' (products + collections), 'content', 'settings' or 'all'. */
-export function resetToDefaults(part = 'all') {
-  const seed = createSeedData()
-  const next = { ...data }
-  if (part === 'all' || part === 'catalog') {
-    next.products = seed.products
-    next.collections = seed.collections
-    next.setBuilder = seed.setBuilder
-  }
-  if (part === 'all' || part === 'content') next.content = seed.content
-  if (part === 'all' || part === 'settings') next.settings = seed.settings
-  if (part === 'all') {
-    removeStorage(STORAGE_KEYS.store)
-    data = next
-    loadIssues = []
-    lastSave = { ok: true, at: nowIso() }
-    logActivity({ type: 'store.reset', message: 'Reset the catalog, content and settings to factory defaults.' })
-    emit()
-    return { ok: true, persisted: true }
-  }
-  return commit(next, { type: 'store.reset', message: `Reset ${part} to factory defaults.` })
+/** Restores the default store settings (the only factory reset available on live data). */
+export function resetToDefaults(part = 'settings') {
+  if (part !== 'settings') return Promise.resolve(fail('Only the store settings can be restored to their defaults.'))
+  return updateSettings(clone(DEFAULT_SETTINGS), 'Restored the default store settings.')
 }
 
-/** Everything the Admin can export as JSON (for backups or a future backend import). */
+/** Everything the Admin can export as JSON (a backup of what is loaded right now). */
 export const exportStoreData = () => ({ version: STORE_SCHEMA_VERSION, exportedAt: nowIso(), ...clone(data), orders: clone(orders) })
 
-// ─── Demo orders ─────────────────────────────────────────────────────────────
+// ─── Orders ──────────────────────────────────────────────────────────────────
 
-function persistOrders(next, entry) {
-  orders = next
-  const persisted = writeStorage(STORAGE_KEYS.orders, orders)
-  logActivity(entry)
-  emit()
-  return { ok: true, persisted }
-}
-
-/** A new demo order number and timestamp, e.g. { number: 'DEMO-K3F9QX', createdAt }. */
-export const newDemoOrderStamp = () => ({ number: `DEMO-${Date.now().toString(36).toUpperCase().slice(-6)}`, createdAt: nowIso() })
-
-/** Records a demo order from the storefront checkout. Stock is NOT deducted (the demo never did). */
-export function recordDemoOrder(order) {
-  const clean = sanitizeOrder({ ...order, history: [{ at: order.createdAt, status: 'placed', note: 'Demo order placed at checkout.' }] })
-  if (!clean) return fail('The demo order could not be recorded.')
-  return persistOrders([clean, ...orders.filter((o) => o.id !== clean.id)], {
-    type: 'order.create',
-    actor: 'storefront checkout',
-    message: `Demo order ${clean.number} recorded (${clean.items.length} line${clean.items.length === 1 ? '' : 's'}).`,
-    target: { kind: 'order', id: clean.id },
-  })
-}
-
-/** Demo status change. Nothing is emailed, shipped or charged. */
+/** Changes an order's status (cancelling returns its stock). Customers are not e-mailed. */
 export function updateOrderStatus(id, status, note = '') {
-  if (!ORDER_STATUSES.includes(status)) return fail('Unknown order status.')
-  const current = orders.find((o) => o.id === id)
-  if (!current) return fail('This order no longer exists.')
-  const at = nowIso()
-  const next = { ...current, status, updatedAt: at, history: [...current.history, { at, status, note: note.trim().slice(0, 500) }] }
-  return persistOrders(orders.map((o) => (o.id === id ? next : o)), { type: 'order.status', message: `Marked demo order ${current.number} as ${status}.`, target: { kind: 'order', id } })
+  if (!ORDER_STATUSES.includes(status)) return Promise.resolve(fail('Unknown order status.'))
+  if (!orders.some((o) => o.id === id)) return Promise.resolve(fail('This order no longer exists.'))
+  return save(
+    () => adminRequest(`/orders/${encodeURIComponent(id)}/status`, { method: 'POST', body: { status, note: note.trim().slice(0, 500) } }),
+    (res) => {
+      const updated = sanitizeOrder(res.order)
+      if (updated) orders = orders.map((o) => (o.id === id ? updated : o))
+    },
+  )
 }
 
+/** Deletes a cancelled order (the database only allows deleting cancelled orders). */
 export function deleteOrder(id) {
-  const current = orders.find((o) => o.id === id)
-  if (!current) return fail('This order no longer exists.')
-  return persistOrders(orders.filter((o) => o.id !== id), { type: 'order.delete', message: `Deleted ${current.sample ? 'sample' : 'demo'} order ${current.number}.`, target: { kind: 'order', id } })
-}
-
-/** Adds clearly-flagged SAMPLE orders for trying the Orders screens (never counted as demo sales). */
-export function addSampleOrders(samples) {
-  const clean = samples.map((o) => sanitizeOrder({ ...o, sample: true })).filter(Boolean)
-  return persistOrders([...clean, ...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), { type: 'order.sample', message: `Added ${clean.length} sample orders for interface testing.` })
-}
-
-export function removeSampleOrders() {
-  return persistOrders(orders.filter((o) => !o.sample), { type: 'order.sample', message: 'Removed all sample orders.' })
+  if (!orders.some((o) => o.id === id)) return Promise.resolve(fail('This order no longer exists.'))
+  return save(
+    () => adminRequest(`/orders/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    () => {
+      orders = orders.filter((o) => o.id !== id)
+    },
+  )
 }
 
 export function clearActivity() {
-  activity = []
-  removeStorage(STORAGE_KEYS.activity)
-  emit()
-  return { ok: true, persisted: true }
+  return save(
+    () => adminRequest('/activity', { method: 'DELETE' }),
+    () => {
+      activity = []
+    },
+  )
 }
 
 // ─── Test helper ─────────────────────────────────────────────────────────────
 
-/** Reloads everything from storage (used by tests after changing the storage stub). */
-export function reloadFromStorage() {
-  loaded = loadData()
-  data = loaded.data
-  loadIssues = loaded.issues
-  orders = loadOrders()
-  activity = sanitizeActivity(readStorage(STORAGE_KEYS.activity, []))
+/** Puts the store back to its first-load state (tests). */
+export function resetStoreForTests(state = initialState()) {
+  data = state.data
+  paymentMethods = state.paymentMethods
+  source = state.source
+  loadIssues = []
+  publicLoadedAt = 0
+  publicError = null
+  admin = { status: 'idle', error: null }
+  orders = []
+  activity = []
+  lastSave = { ok: true, at: null }
+  clearInterval(adminPoll)
+  clearTimeout(adminRefreshTimer)
+  clearTimeout(publicRetry)
+  adminPoll = null
   emit()
 }

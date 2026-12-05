@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ImagePlus } from 'lucide-react'
 import Img from '../../components/ui/Img.jsx'
 import { getImage } from '../../data/images.js'
-import { ImageLibraryDialog } from './ImagePicker.jsx'
+import { ImageSourceDialog } from './ImagePicker.jsx'
 import { ReorderButtons } from './ui.jsx'
 import { moveItem, removeAt } from '../lib/listUtils.js'
 
@@ -12,9 +12,15 @@ import { moveItem, removeAt } from '../lib/listUtils.js'
  */
 export default function ImageListEditor({ images, onChange, alts, onAltsChange, label = 'Images', emptyHint }) {
   const [open, setOpen] = useState(false)
+  // Several uploads can arrive one after another: always add to the latest list.
+  const latest = useRef(images)
+  useEffect(() => {
+    latest.current = images
+  }, [images])
   const add = (ref) => {
-    if (!images.includes(ref)) onChange([...images, ref])
-    setOpen(false)
+    if (latest.current.includes(ref)) return
+    latest.current = [...latest.current, ref]
+    onChange(latest.current)
   }
   return (
     <div className="adm-stack" style={{ gap: 'var(--space-2)' }}>
@@ -45,7 +51,7 @@ export default function ImageListEditor({ images, onChange, alts, onAltsChange, 
         </li>
       </ul>
       {!images.length && emptyHint && <p className="adm-field__hint">{emptyHint}</p>}
-      <ImageLibraryDialog open={open} onClose={() => setOpen(false)} onSelect={add} title={`${label}: add an image`} />
+      <ImageSourceDialog open={open} onClose={() => setOpen(false)} onSelect={add} multiple title={`${label}: add images`} />
     </div>
   )
 }

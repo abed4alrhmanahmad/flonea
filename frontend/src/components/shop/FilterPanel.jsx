@@ -1,17 +1,18 @@
 import { Check } from 'lucide-react'
 import Accordion, { AccordionItem } from '../ui/Accordion.jsx'
-import { CATEGORIES, PRICE_RANGES } from '../../data/catalog.js'
+import { PRICE_RANGES } from '../../data/catalog.js'
 import { formatPriceBucket } from '../../lib/format.js'
 import { useCatalog } from '../../store/hooks.js'
 
 /**
  * Filter controls. `options` lists the values available in the current product set,
- * each with a product count: { category: [[id, n]], size: [...], material, color, price }.
+ * each with a product count: { category: [[id, n]], size: [...], material, color, price }. Names,
+ * dimensions and swatches come from Store Attributes (the database), never from a hardcoded list.
  */
 export default function FilterPanel({ filters, options, onToggle }) {
-  const { optionIndex } = useCatalog()
+  const { optionIndex, categoriesById } = useCatalog()
   const groups = [
-    { key: 'category', title: 'Category', label: (id) => CATEGORIES.find((c) => c.id === id)?.name },
+    { key: 'category', title: 'Category', label: (id) => categoriesById[id]?.name ?? id },
     { key: 'size', title: 'Size', label: (id) => optionIndex.size[id]?.name ?? id, sub: (id) => optionIndex.size[id]?.dims },
     { key: 'material', title: 'Material', label: (id) => optionIndex.material[id]?.short || optionIndex.material[id]?.name || id },
     { key: 'price', title: 'Price Range', label: (id) => formatPriceBucket(PRICE_RANGES.find((r) => r.id === id)) },

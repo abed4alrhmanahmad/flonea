@@ -31,6 +31,7 @@ export const KNOWN_PATHS = [
   '/wishlist',
   '/about',
   '/about#materials',
+  '/about#faq',
   '/account',
   '/help/shipping-returns',
   '/help/faq',

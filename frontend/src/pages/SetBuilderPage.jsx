@@ -71,7 +71,7 @@ function IndividualItems() {
             return (
               <li key={role.id}>
                 <Link to={collectionPathFor(role, false)} className="shop-choice">
-                  <Img name={collection.image} alt="" ratio="4 / 3" sizes="(max-width: 700px) 100vw, 40vw" />
+                  <Img name={collection.image} alt="" ratio="4 / 3" sizes="(max-width: 600px) 100vw, (max-width: 960px) 50vw, 40vw" />
                   <span className="shop-choice__body">
                     <span className="shop-choice__name">{role.shopLabel}</span>
                     <span className="shop-choice__desc">

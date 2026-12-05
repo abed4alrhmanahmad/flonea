@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CircleAlert, CircleCheck, CopyPlus, ExternalLink, Eye, Info, Plus, Save, Trash2 } from 'lucide-react'
-import { CATEGORIES } from '../../../data/catalog.js'
 import { buildProduct, listCombinations } from '../../../lib/variants.js'
 import { formatPrice, pluralize } from '../../../lib/format.js'
 import { useStore } from '../../../store/hooks.js'
@@ -13,11 +12,11 @@ import ImageListEditor from '../../components/ImageListEditor.jsx'
 import { Card, ErrorSummary, NumberField, PageHeader, ReorderButtons, SelectField, StatusBadge, TextField, Toggle } from '../../components/ui.jsx'
 import { deepClone, isEqualJson, moveItem, removeAt, replaceAt, slugify, todayIso } from '../../lib/listUtils.js'
 import { STATUS_OPTIONS, blankProduct, defaultCollectionsFor, describeProductChanges, isPillowCategory, setRoleForCategory, toProduct, validateProduct } from '../../lib/productForm.js'
-import OptionsEditor from './OptionsEditor.jsx'
+import { useScrollSpy } from '../../../hooks/useScrollSpy.js'
+import AttributeAssignments, { ManageAttributesLink } from './AttributeAssignments.jsx'
 import VariantMatrix from './VariantMatrix.jsx'
 import ProductPreview from './ProductPreview.jsx'
 
-const SIMPLE_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'bedding-sets')
 const sortIds = (ids) => [...ids].sort()
 
 export default function ProductEditorPage() {
@@ -64,9 +63,13 @@ function ProductEditor({ existing }) {
   const normalized = useMemo(() => toProduct(draft), [draft])
   const preview = useMemo(() => buildProduct(normalized, catalog.allById), [normalized, catalog])
   const combos = useMemo(() => (draft.bundle ? [] : listCombinations(normalized)), [draft.bundle, normalized])
-  const { errors, warnings } = validateProduct(draft, { products: data.products, previewVariants: draft.bundle ? preview.variants : null })
+  const { errors, warnings } = validateProduct(draft, { products: data.products, previewVariants: draft.bundle ? preview.variants : null, initial: existing })
   const shownErrors = submitted ? errors : {}
   const role = setRoleForCategory(draft.category)
+  // Categories come from Store Attributes: active ones, plus this product's current one if it was deactivated.
+  const categoryOptions = catalog.attributes.categories
+    .filter((c) => c.id !== 'bedding-sets' && (c.active || c.id === existing?.category))
+    .map((c) => ({ value: c.id, label: c.active ? c.name : `${c.name} (inactive)` }))
   const savedProcessed = existing ? catalog.allById[existing.id] : null
   const offeredCounts = useMemo(() => {
     const counts = { size: {}, color: {}, material: {} }
@@ -78,9 +81,10 @@ function ProductEditor({ existing }) {
   const onName = (name) => setDraft((d) => ({ ...d, name, ...(slugTouched ? {} : { slug: slugify(name) }) }))
 
   const save = async (statusOverride) => {
+    if (saving) return
     const candidate = statusOverride ? { ...draft, status: statusOverride } : draft
     setSubmitted(true)
-    const check = validateProduct(candidate, { products: data.products, previewVariants: candidate.bundle ? buildProduct(toProduct(candidate), catalog.allById).variants : null })
+    const check = validateProduct(candidate, { products: data.products, previewVariants: candidate.bundle ? buildProduct(toProduct(candidate), catalog.allById).variants : null, initial: existing })
     if (Object.keys(check.errors).length) {
       notify({ tone: 'error', title: 'Please fix the highlighted fields', message: Object.values(check.errors)[0] })
       requestAnimationFrame(() => document.querySelector('.adm-error-summary')?.scrollIntoView({ block: 'center' }))
@@ -91,11 +95,14 @@ function ProductEditor({ existing }) {
     let result
     if (isNew) {
       product.id = uniqueProductId(product.slug)
-      result = createProduct(product, { collectionIds })
+      result = await createProduct(product, { collectionIds })
     } else {
       const changes = describeProductChanges(existing, product)
-      result = updateProduct(existing.id, product, {
+      // `base` = the product as this editor loaded it: only variant settings changed since then are
+      // written, so stock reserved by orders placed meanwhile is kept.
+      result = await updateProduct(existing.id, product, {
         collectionIds,
+        base: initial,
         message: `Updated “${product.name}”${changes?.length ? ` (${changes.join(', ')})` : ''}.`,
       })
     }
@@ -108,11 +115,7 @@ function ProductEditor({ existing }) {
     const saved = findEditableProduct(id)
     notify({
       title: isNew ? `Created “${product.name}”` : `Saved “${product.name}”`,
-      message: !result.persisted
-        ? 'Browser storage is unavailable — this change lasts until you reload.'
-        : saved.status === 'active'
-          ? 'Live on the storefront now.'
-          : `Saved as ${saved.status} — hidden from customers.`,
+      message: saved.status === 'active' ? 'Live on the storefront now.' : `Saved as ${saved.status} — hidden from customers.`,
     })
     if (isNew) {
       setInitial(deepClone(saved))
@@ -143,12 +146,12 @@ function ProductEditor({ existing }) {
     }
     const ok = await confirm({
       title: `Delete “${existing.name}”?`,
-      message: 'The product, its variants and stock levels are removed from this browser’s catalog and from every collection. Archive it instead if you may need it again.',
+      message: 'The product, its variants and stock levels are removed from the catalog and from every collection. Past orders keep their details. Archive it instead if you may need it again.',
       confirmLabel: 'Delete product',
       tone: 'danger',
     })
     if (!ok) return
-    const result = deleteProduct(existing.id)
+    const result = await deleteProduct(existing.id)
     if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t delete', message: result.error })
     setInitial(draft) // nothing left to protect
     notify({ title: `Deleted “${existing.name}”` })
@@ -157,7 +160,7 @@ function ProductEditor({ existing }) {
 
   const onDuplicate = async () => {
     if (!(await confirmLeave())) return
-    const result = duplicateProduct(existing.id)
+    const result = await duplicateProduct(existing.id)
     if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t duplicate', message: result.error })
     notify({ title: `Duplicated “${existing.name}”`, message: 'The copy is a draft — edit it, then set it to Active.' })
     navigate(`/admin/products/${result.id}`)
@@ -179,6 +182,8 @@ function ProductEditor({ existing }) {
     { id: 'details', label: 'Product information', error: sectionError(['spec', 'rating', 'ratingCount']) },
     { id: 'collections', label: 'Collections', error: false },
   ]
+  // Highlights the section being read, and keeps it in step while scrolling in both directions.
+  const { active: activeSection, onJump } = useScrollSpy(sections.map((s) => s.id))
 
   return (
     <>
@@ -186,7 +191,7 @@ function ProductEditor({ existing }) {
         title={isNew ? 'New product' : existing.name}
         description={
           isNew
-            ? 'Fill in the details, add its own sizes, colours and materials, then save it as a draft or publish it.'
+            ? 'Fill in the details, assign sizes, colours and materials from Store Attributes, then save it as a draft or publish it.'
             : `/products/${existing.slug} · ${preview.categoryName}${existing.bundle ? ' · Ready-made set' : ''}`
         }
         actions={
@@ -224,7 +229,13 @@ function ProductEditor({ existing }) {
       <div className="adm-editor">
         <nav className="adm-editor__nav" aria-label="Product sections">
           {sections.map((s) => (
-            <a key={s.id} href={`#${s.id}`} className={s.error ? 'has-error' : ''}>
+            <a
+              key={s.id}
+              href={`#${s.id}`}
+              className={`${s.error ? 'has-error' : ''} ${activeSection === s.id ? 'is-active' : ''}`.trim()}
+              aria-current={activeSection === s.id ? 'location' : undefined}
+              onClick={() => onJump(s.id)}
+            >
               {s.label}
               {s.error && <span className="visually-hidden"> (has errors)</span>}
             </a>
@@ -257,7 +268,7 @@ function ProductEditor({ existing }) {
                     setCollectionIds(defaultCollectionsFor(fresh.category))
                   }}
                   options={[
-                    { value: 'single', label: 'Single item (own sizes, colours & materials)' },
+                    { value: 'single', label: 'Single item (with sizes, colours & materials)' },
                     { value: 'bundle', label: 'Ready-made set (made of other products)' },
                   ]}
                 />
@@ -280,9 +291,14 @@ function ProductEditor({ existing }) {
                     set({ category })
                     if (isNew) setCollectionIds(defaultCollectionsFor(category))
                   }}
-                  options={SIMPLE_CATEGORIES.map((c) => ({ value: c.id, label: c.name }))}
+                  options={categoryOptions}
                   error={shownErrors.category}
-                  hint={role ? `Build a Set role: ${role.label}` : 'Not used by Build a Set'}
+                  hint={
+                    <>
+                      {role ? `Build a Set role: ${role.label}. ` : 'Not used by Build a Set. '}
+                      <ManageAttributesLink kind="categories">Manage categories</ManageAttributesLink>
+                    </>
+                  }
                 />
               )}
               <div className="adm-form-grid__full">
@@ -359,14 +375,14 @@ function ProductEditor({ existing }) {
             <BundleSection draft={draft} onChange={setDraft} errors={shownErrors} products={data.products} preview={preview} />
           ) : (
             <>
-              <Card id="sizes" title="Sizes" description="This product’s own sizes and base prices. Other products are not affected.">
-                <OptionsEditor dimension="size" draft={draft} onChange={setDraft} errors={shownErrors} variantCounts={offeredCounts.size} />
+              <Card id="sizes" title="Sizes" description="Sizes from Store Attributes and this product’s own price for each. Names and dimensions are edited in Store Attributes.">
+                <AttributeAssignments dimension="size" draft={draft} onChange={setDraft} errors={shownErrors} variantCounts={offeredCounts.size} />
               </Card>
-              <Card id="colours" title="Colours" description="This product’s own colours, with a live swatch and optional colour-specific images.">
-                <OptionsEditor dimension="color" draft={draft} onChange={setDraft} errors={shownErrors} variantCounts={offeredCounts.color} />
+              <Card id="colours" title="Colours" description="Colours from Store Attributes, with this product’s own colour images. Names and swatches are edited in Store Attributes.">
+                <AttributeAssignments dimension="color" draft={draft} onChange={setDraft} errors={shownErrors} variantCounts={offeredCounts.color} />
               </Card>
-              <Card id="materials" title="Materials" description="This product’s own materials. A surcharge is added to every size price for that material.">
-                <OptionsEditor dimension="material" draft={draft} onChange={setDraft} errors={shownErrors} variantCounts={offeredCounts.material} />
+              <Card id="materials" title="Materials" description="Materials from Store Attributes, with this product’s own surcharge (added to every size price).">
+                <AttributeAssignments dimension="material" draft={draft} onChange={setDraft} errors={shownErrors} variantCounts={offeredCounts.material} />
                 {shownErrors.pricing && <p className="adm-field__error">{shownErrors.pricing}</p>}
               </Card>
             </>

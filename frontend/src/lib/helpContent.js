@@ -21,7 +21,8 @@ function generatedText(kind) {
   const { contact } = getSettings()
   if (kind === 'shipping') return shippingPolicyText()
   if (kind === 'contact') {
-    const email = contact.email ? `Email ${contact.email} (demo address)` : 'Use the contact details on this page'
+    // The placeholder address uses the reserved .example domain and is labelled until a real one is set.
+    const email = contact.email ? `Email ${contact.email}${/\.example$/i.test(contact.email) ? ' (demo address)' : ''}` : 'Use the contact details on this page'
     return `${email}${contact.phone ? ` or call ${contact.phone}` : ''} — we usually reply within one business day.`
   }
   if (kind === 'hours') return contact.hours || 'Monday to Friday.'

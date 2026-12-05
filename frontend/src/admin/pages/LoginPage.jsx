@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Check, CircleAlert, Copy, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole } from 'lucide-react'
+import { CircleAlert, Eye, EyeOff, LoaderCircle, LockKeyhole } from 'lucide-react'
 import { LogoImage } from '../../components/layout/Logo.jsx'
+import { LOGO_SIZES } from '../../components/layout/logoSizes.js'
 import { useAdminAuth } from '../auth/AdminAuthContext.jsx'
-import { DEMO_CREDENTIALS } from '../auth/demoAuthProvider.js'
 import { isValidEmail } from '../../lib/validation.js'
 import '../admin.css'
 
@@ -13,28 +13,6 @@ function validate({ email, password }) {
   else if (!isValidEmail(email)) errors.email = 'Please enter a valid email address, e.g. name@example.com.'
   if (!password) errors.password = 'Please enter your password.'
   return errors
-}
-
-function CopyButton({ value, label }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef(null)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-      clearTimeout(timer.current)
-      timer.current = setTimeout(() => setCopied(false), 1600)
-    } catch {
-      setCopied(false)
-    }
-  }
-  return (
-    <button type="button" className="adm-copy" onClick={copy} aria-label={copied ? `${label} copied` : `Copy ${label}`}>
-      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-      <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
-    </button>
-  )
 }
 
 export default function LoginPage() {
@@ -65,14 +43,6 @@ export default function LoginPage() {
     setValues(next)
     setFormError('')
     if (submitted) setErrors(validate(next))
-  }
-
-  const fillDemo = () => {
-    const next = { ...values, email: DEMO_CREDENTIALS.email, password: DEMO_CREDENTIALS.password }
-    setValues(next)
-    setErrors(submitted ? validate(next) : {})
-    setFormError('')
-    passwordRef.current?.focus()
   }
 
   const onSubmit = async (e) => {
@@ -107,7 +77,7 @@ export default function LoginPage() {
     <div className="adm-login">
       <main className="adm-login__panel" aria-labelledby={`${id}-title`}>
         <Link to="/" className="logo adm-login__logo" aria-label="FLONEA — storefront home">
-          <LogoImage alt="" priority />
+          <LogoImage alt="" priority sizes={LOGO_SIZES.adminLogin} />
         </Link>
         <p className="eyebrow">Admin Portal</p>
         <h1 id={`${id}-title`} className="adm-login__title">
@@ -116,7 +86,7 @@ export default function LoginPage() {
 
         {!provider.isAvailable && (
           <p className="adm-login__error" role="alert">
-            <CircleAlert size={16} aria-hidden="true" /> The demo admin login is switched off for this build (VITE_ENABLE_DEMO_ADMIN=false).
+            <CircleAlert size={16} aria-hidden="true" /> Admin sign-in is not available right now.
           </p>
         )}
 
@@ -168,7 +138,7 @@ export default function LoginPage() {
           <label className="checkbox adm-login__remember">
             <input type="checkbox" checked={values.remember} onChange={update('remember')} />
             <span>
-              Remember me on this device <span className="muted">(keeps the demo session for 7 days; the password is never stored)</span>
+              Remember me on this device <span className="muted">(stays signed in after closing the browser; the password is never stored)</span>
             </span>
           </label>
 
@@ -185,36 +155,8 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {provider.isAvailable && (
-          <section className="adm-demo-access" aria-labelledby={`${id}-demo`}>
-            <h2 id={`${id}-demo`} className="adm-demo-access__title">
-              <KeyRound size={15} aria-hidden="true" /> Demo Access
-            </h2>
-            <p className="adm-demo-access__text">Development-only demo credentials. They are not production credentials and this login is not secure authentication.</p>
-            <dl className="adm-demo-access__list">
-              <div>
-                <dt>Email</dt>
-                <dd>
-                  <code>{DEMO_CREDENTIALS.email}</code>
-                  <CopyButton value={DEMO_CREDENTIALS.email} label="demo email" />
-                </dd>
-              </div>
-              <div>
-                <dt>Password</dt>
-                <dd>
-                  <code>{DEMO_CREDENTIALS.password}</code>
-                  <CopyButton value={DEMO_CREDENTIALS.password} label="demo password" />
-                </dd>
-              </div>
-            </dl>
-            <button type="button" className="text-btn" onClick={fillDemo}>
-              Fill in the demo credentials
-            </button>
-          </section>
-        )}
-
         <p className="adm-login__foot muted">
-          Frontend-only demo: the admin session and every change are kept in this browser’s storage. <Link to="/">Back to the store</Link>
+          For store administrators only. <Link to="/">Back to the store</Link>
         </p>
       </main>
     </div>

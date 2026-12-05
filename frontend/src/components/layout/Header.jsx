@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Heart, Menu, Search, ShoppingBag, User } from 'lucide-react'
+import { Heart, Menu, Search, ShoppingBag } from 'lucide-react'
 import { useCart } from '../../context/CartContext.jsx'
 import { useContent } from '../../store/hooks.js'
 import { safePath } from '../../lib/links.js'
@@ -8,6 +8,8 @@ import { useWishlist } from '../../context/WishlistContext.jsx'
 import Drawer from '../ui/Drawer.jsx'
 import SearchDialog from './SearchDialog.jsx'
 import Logo from './Logo.jsx'
+import { LOGO_SIZES } from './logoSizes.js'
+import AccountMenu, { MobileAccountLinks } from './AccountMenu.jsx'
 
 export default function Header() {
   const { count } = useCart()
@@ -66,16 +68,14 @@ export default function Header() {
           <button type="button" className="icon-btn" onClick={() => setSearchOpen(true)} aria-label="Search">
             <Search size={19} />
           </button>
-          <Link to="/account" className="icon-btn header__hide-sm" aria-label="Account">
-            <User size={19} />
-          </Link>
+          <AccountMenu />
           <Link to="/wishlist" className="icon-btn" aria-label={`Wishlist, ${wishlist.count} item${wishlist.count === 1 ? '' : 's'}`}>
             <Heart size={19} />
-            {wishlist.count > 0 && <span className="icon-btn__count">{wishlist.count}</span>}
+            {wishlist.count > 0 && <span className="icon-btn__count" key={wishlist.count}>{wishlist.count}</span>}
           </Link>
           <Link to="/cart" className="icon-btn" aria-label={`Cart, ${count} item${count === 1 ? '' : 's'}`}>
             <ShoppingBag size={19} />
-            {count > 0 && <span className="icon-btn__count icon-btn__count--green">{count}</span>}
+            {count > 0 && <span className="icon-btn__count icon-btn__count--green" key={count}>{count}</span>}
           </Link>
         </div>
       </div>
@@ -86,7 +86,7 @@ export default function Header() {
         title="Menu"
         side="left"
         className="mobile-menu"
-        brand={<Logo className="logo--menu" onClick={() => setMenuOpen(false)} />}
+        brand={<Logo className="logo--menu" sizes={LOGO_SIZES.menu} onClick={() => setMenuOpen(false)} />}
       >
         <nav aria-label="Mobile">
           <ul role="list" className="mobile-menu__list">
@@ -108,9 +108,9 @@ export default function Header() {
           <ul role="list" className="mobile-menu__secondary">
             <li><Link to="/wishlist">Wishlist ({wishlist.count})</Link></li>
             <li><Link to="/cart">Cart ({count})</Link></li>
-            <li><Link to="/account">Account</Link></li>
             <li><Link to="/help/contact">Contact</Link></li>
           </ul>
+          <MobileAccountLinks onNavigate={() => setMenuOpen(false)} />
         </nav>
       </Drawer>
 

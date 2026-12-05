@@ -2,6 +2,8 @@
  * Content editors, one per storefront area. Each edits a slice of the content draft held by
  * ContentPage; nothing is saved until the page's Save button.
  */
+import { Link } from 'react-router-dom'
+import { MessageCircleQuestionMark } from 'lucide-react'
 import { BENEFIT_ICON_NAMES } from '../../../data/content.js'
 import { KNOWN_PATHS } from '../../../lib/links.js'
 import ImagePicker from '../../components/ImagePicker.jsx'
@@ -363,7 +365,7 @@ export function HomeSections({ value, onChange, errors, collections, optionIndex
         </div>
       </Card>
 
-      <Card title="Newsletter" description="The sign-up band near the bottom of the homepage. Demo only: addresses are checked in the browser and never sent anywhere.">
+      <Card title="Newsletter" description="The sign-up band near the bottom of the homepage. Sign-ups are saved to the store’s newsletter list (not shown in the Admin yet).">
         <div className="adm-form-grid">
           <Toggle checked={value.newsletter.enabled} onChange={(enabled) => set('newsletter', { enabled })} label="Show this section" />
           <span />
@@ -528,6 +530,19 @@ export function AboutSection({ value, onChange, errors }) {
         </div>
         <p className="adm-field__hint" style={{ marginTop: 'var(--space-3)' }}>
           The “Our fabrics” tiles on the About page describe the material library and aren’t edited here.
+        </p>
+      </Card>
+      <Card
+        title="About page — FAQ"
+        description="The questions and answers at the bottom of the page (/about#faq)."
+        actions={
+          <Link to="/admin/faq" className="btn btn--light btn--sm">
+            <MessageCircleQuestionMark size={15} aria-hidden="true" /> Manage the FAQ
+          </Link>
+        }
+      >
+        <p className="muted">
+          The FAQ has its own page, where questions are written, grouped into categories, reordered and published one at a time. It is saved separately from this form.
         </p>
       </Card>
     </>

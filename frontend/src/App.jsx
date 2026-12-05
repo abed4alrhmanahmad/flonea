@@ -14,7 +14,16 @@ const CartPage = lazy(() => import('./pages/CartPage.jsx'))
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage.jsx'))
 const WishlistPage = lazy(() => import('./pages/WishlistPage.jsx'))
 const AboutPage = lazy(() => import('./pages/AboutPage.jsx'))
-const AccountPage = lazy(() => import('./pages/AccountPage.jsx'))
+// Customer accounts (separate from the Admin).
+const LoginPage = lazy(() => import('./pages/account/LoginPage.jsx'))
+const RegisterPage = lazy(() => import('./pages/account/RegisterPage.jsx'))
+const ForgotPasswordPage = lazy(() => import('./pages/account/ForgotPasswordPage.jsx'))
+const ResetPasswordPage = lazy(() => import('./pages/account/ResetPasswordPage.jsx'))
+const AccountLayout = lazy(() => import('./pages/account/AccountLayout.jsx'))
+const DashboardPage = lazy(() => import('./pages/account/DashboardPage.jsx'))
+const OrdersPage = lazy(() => import('./pages/account/OrdersPage.jsx'))
+const OrderDetailPage = lazy(() => import('./pages/account/OrderDetailPage.jsx'))
+const SettingsPage = lazy(() => import('./pages/account/SettingsPage.jsx'))
 const HelpPage = lazy(() => import('./pages/HelpPage.jsx'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'))
 
@@ -40,7 +49,16 @@ export default function App() {
         <Route path="checkout" element={<CheckoutPage />} />
         <Route path="wishlist" element={<WishlistPage />} />
         <Route path="about" element={<AboutPage />} />
-        <Route path="account" element={<AccountPage />} />
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="account" element={<AccountLayout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="orders" element={<OrdersPage />} />
+          <Route path="orders/:orderId" element={<OrderDetailPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+        </Route>
         <Route path="help/:topic" element={<HelpPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

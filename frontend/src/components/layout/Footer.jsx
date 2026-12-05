@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import NewsletterForm from '../ui/NewsletterForm.jsx'
 import SocialIcons from '../ui/SocialIcons.jsx'
 import Logo from './Logo.jsx'
+import { LOGO_SIZES } from './logoSizes.js'
 import { useContent, useSettings } from '../../store/hooks.js'
 import { safePath } from '../../lib/links.js'
 
@@ -14,7 +15,7 @@ export default function Footer() {
     <footer className="footer">
       <div className="container footer__grid">
         <div className="footer__brand">
-          <Logo className="logo--footer" />
+          <Logo className="logo--footer" sizes={LOGO_SIZES.footer} />
           {footer.tagline && <p>{footer.tagline}</p>}
           {showContact && (
             <p className="footer__contact">

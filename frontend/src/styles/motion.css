@@ -1,0 +1,52 @@
+/* ── Motion ──────────────────────────────────────────────────
+   FLONEA's shared entrance animations. Only `opacity` and `transform` are animated (no layout work),
+   and the whole system is switched on by lib/motion.js — so without JavaScript, or with
+   `prefers-reduced-motion: reduce`, nothing is hidden and nothing moves. Durations and the easing curve
+   come from the existing tokens (styles/tokens.css).
+
+   Two attributes:
+     data-reveal          the element itself fades and rises into place
+     data-reveal-group    its direct children do, one shortly after the other
+   Add `="fast"` for the quicker, more practical feel used in the Admin. */
+
+html[data-motion='on'] [data-reveal]:not(.is-revealed),
+html[data-motion='on'] [data-reveal-group]:not(.is-revealed) > * {
+  opacity: 0;
+  transform: translate3d(0, var(--reveal-shift, 14px), 0);
+}
+html[data-motion='on'] [data-reveal],
+html[data-motion='on'] [data-reveal-group] > * {
+  transition: opacity var(--reveal-time, var(--t-slow)) var(--ease), transform var(--reveal-time, var(--t-slow)) var(--ease);
+}
+[data-reveal='fast'],
+[data-reveal-group='fast'] {
+  --reveal-time: var(--t);
+  --reveal-shift: 8px;
+  --reveal-step: 30ms;
+}
+
+/* The stagger: each child starts a moment after the one before, levelling off so a long list never
+   keeps the reader waiting. */
+html[data-motion='on'] [data-reveal-group] > *:nth-child(2) { transition-delay: calc(var(--reveal-step, 45ms) * 1); }
+html[data-motion='on'] [data-reveal-group] > *:nth-child(3) { transition-delay: calc(var(--reveal-step, 45ms) * 2); }
+html[data-motion='on'] [data-reveal-group] > *:nth-child(4) { transition-delay: calc(var(--reveal-step, 45ms) * 3); }
+html[data-motion='on'] [data-reveal-group] > *:nth-child(5) { transition-delay: calc(var(--reveal-step, 45ms) * 4); }
+html[data-motion='on'] [data-reveal-group] > *:nth-child(6) { transition-delay: calc(var(--reveal-step, 45ms) * 5); }
+html[data-motion='on'] [data-reveal-group] > *:nth-child(7) { transition-delay: calc(var(--reveal-step, 45ms) * 6); }
+html[data-motion='on'] [data-reveal-group] > *:nth-child(n + 8) { transition-delay: calc(var(--reveal-step, 45ms) * 7); }
+
+/* ── Shared gestures ─────────────────────────────────────────
+   Small, repeatable movements used across the site. */
+
+/* A number that just changed (cart and wishlist counts). */
+@keyframes count-bump {
+  40% { transform: scale(1.22); }
+}
+/* Saving something, or marking a favourite. */
+@keyframes heart-pop {
+  40% { transform: scale(1.25); }
+}
+/* Content arriving in place (dialog panels, status messages). */
+@keyframes rise-in {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+}

@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { addLineToCart, removeLine, sanitizeCart, setLineQuantity } from '../lib/cart.js'
 import { calculateTotals, getLineId, resolveCartLine } from '../lib/pricing.js'
 import { readStorage, STORAGE_KEYS, writeStorage } from '../lib/storage.js'
-import { useCatalog } from '../store/hooks.js'
+import { useCatalog, useStoreStatus } from '../store/hooks.js'
+import { getSnapshot } from '../store/store.js'
 
 const CartContext = createContext(null)
 // The stable actions on their own: components that only add to the cart (every product card) don't
@@ -10,8 +11,16 @@ const CartContext = createContext(null)
 const CartActionsContext = createContext(null)
 
 export function CartProvider({ children }) {
-  const [lines, setLines] = useState(() => sanitizeCart(readStorage(STORAGE_KEYS.cart, [])))
+  const [lines, setLines] = useState(() => sanitizeCart(readStorage(STORAGE_KEYS.cart, []), { keepUnknown: !getSnapshot().status.ready }))
   const linesRef = useRef(lines)
+
+  // Once the live catalog has loaded, check the stored lines against it (adjusted during render).
+  const { ready } = useStoreStatus()
+  const [checkedReady, setCheckedReady] = useState(ready)
+  if (ready !== checkedReady) {
+    setCheckedReady(ready)
+    if (ready) setLines((l) => sanitizeCart(l))
+  }
 
   useEffect(() => {
     linesRef.current = lines
@@ -21,7 +30,7 @@ export function CartProvider({ children }) {
   // Keep multiple tabs in sync.
   useEffect(() => {
     const onStorage = (e) => {
-      if (e.key === STORAGE_KEYS.cart) setLines(sanitizeCart(readStorage(STORAGE_KEYS.cart, [])))
+      if (e.key === STORAGE_KEYS.cart) setLines(sanitizeCart(readStorage(STORAGE_KEYS.cart, []), { keepUnknown: !getSnapshot().status.ready }))
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)

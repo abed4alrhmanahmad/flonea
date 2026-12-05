@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp, CopyPlus, Eye, PackageOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import EmptyState from '../../../components/ui/EmptyState.jsx'
-import { CATEGORIES } from '../../../data/catalog.js'
 import { formatPriceRange } from '../../../lib/format.js'
 import { useStore } from '../../../store/hooks.js'
 import { bundlesUsing, deleteProduct, duplicateProduct, patchProduct } from '../../../store/store.js'
@@ -92,9 +91,11 @@ export default function ProductsPage() {
     setStock('all')
   }
 
-  const report = (result, success) => {
+  /** Awaits a save and reports it; returns the result. */
+  const report = async (pending, success) => {
+    const result = await pending
     if (!result.ok) notify({ tone: 'error', title: 'Couldn’t save', message: result.error })
-    else notify({ title: success, message: result.persisted ? undefined : 'Browser storage is unavailable — the change lasts until you reload.' })
+    else notify({ title: success })
     return result
   }
 
@@ -102,10 +103,10 @@ export default function ProductsPage() {
   const onFlag = (product, flag) => {
     const label = FLAGS.find((f) => f.key === flag).label
     const on = !product[flag]
-    report(patchProduct(product.id, { [flag]: on }, `${on ? 'Marked' : 'Unmarked'} “${product.name}” as ${label}.`), `${label} ${on ? 'on' : 'off'} for “${product.name}”`)
+    return report(patchProduct(product.id, { [flag]: on }, `${on ? 'Marked' : 'Unmarked'} “${product.name}” as ${label}.`), `${label} ${on ? 'on' : 'off'} for “${product.name}”`)
   }
-  const onDuplicate = (product) => {
-    const result = report(duplicateProduct(product.id), `Duplicated “${product.name}” as a draft`)
+  const onDuplicate = async (product) => {
+    const result = await report(duplicateProduct(product.id), `Duplicated “${product.name}” as a draft`)
     if (result.ok) navigate(`/admin/products/${result.id}`)
   }
   const onDelete = async (product) => {
@@ -116,11 +117,11 @@ export default function ProductsPage() {
     }
     const ok = await confirm({
       title: `Delete “${product.name}”?`,
-      message: 'This removes the product, its variants and stock from this browser’s catalog and from every collection. Customers’ carts that contain it will show it as unavailable. Archive it instead if you may need it again.',
+      message: 'This removes the product, its variants and stock from the catalog and from every collection. Past orders keep their details. Customers’ carts that contain it will show it as unavailable. Archive it instead if you may need it again.',
       confirmLabel: 'Delete product',
       tone: 'danger',
     })
-    if (ok) report(deleteProduct(product.id), `Deleted “${product.name}”`)
+    if (ok) await report(deleteProduct(product.id), `Deleted “${product.name}”`)
   }
 
   const preview = previewId ? catalog.allById[previewId] : null
@@ -146,9 +147,10 @@ export default function ProductsPage() {
               Category
               <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="all">All categories</option>
-                {CATEGORIES.map((c) => (
+                {catalog.attributes.categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
+                    {c.active ? '' : ' (inactive)'}
                   </option>
                 ))}
               </select>

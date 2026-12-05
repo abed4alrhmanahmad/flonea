@@ -6,7 +6,7 @@
  * A small schema DSL keeps this declarative: `parse(schema, value, fallback)` returns a value that
  * matches the schema, using `fallback` (the seed value) wherever the stored value is unusable.
  */
-import { CATEGORIES, CURRENCIES } from '../data/catalog.js'
+import { CURRENCIES } from '../data/catalog.js'
 import { isImageRef } from '../data/images.js'
 import { DIMENSIONS } from '../lib/variants.js'
 import { CORE_COLLECTION_IDS } from './seed.js'
@@ -140,7 +140,7 @@ const PRODUCT_SCHEMA = s.obj({
   id: s.str(''),
   slug: s.str(''),
   name: s.str('', 160),
-  category: s.oneOf(CATEGORIES.map((c) => c.id)),
+  category: s.str('', 80),
   tagline: s.str('', 300),
   description: s.str('', 5000),
   status: s.oneOf(['active', 'draft', 'archived'], 'active'),
@@ -179,12 +179,57 @@ const PRODUCT_SCHEMA = s.obj({
 })
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+// ─── Store Attributes ────────────────────────────────────────────────────────
+
+const ORDER = s.num(0, { min: -1e6, max: 1e6, int: true })
+const ATTRIBUTE_SCHEMAS = {
+  categories: s.obj({ id: s.str('', 80), name: s.str('', 80), singular: s.str('', 80), blurb: s.str('', 200), image: s.str('', 1000), setRole: s.nullable(s.oneOf(['pillow', 'duvet'])), active: s.bool(true), sortOrder: ORDER }),
+  sizes: s.obj({
+    id: s.str('', 80),
+    name: s.str('', 120),
+    width: s.nullable(s.num(0, { min: 0, max: 10000 })),
+    length: s.nullable(s.num(0, { min: 0, max: 10000 })),
+    unit: s.oneOf(['cm', 'in']),
+    dims: s.str('', 80),
+    active: s.bool(true),
+    sortOrder: ORDER,
+    categoryIds: s.arr(s.str('', 80), 50),
+  }),
+  colors: s.obj({ id: s.str('', 80), name: s.str('', 120), hex: s.str('#FFFFFF', 9), active: s.bool(true), sortOrder: ORDER }),
+  materials: s.obj({ id: s.str('', 80), name: s.str('', 120), short: s.str('', 60), description: s.str('', 1000), defaultSurcharge: s.num(0, { min: -100000, max: 100000 }), active: s.bool(true), sortOrder: ORDER }),
+}
+
+/** Validates Store Attributes from the API / cache; a missing list falls back to the bundled presets. */
+export function sanitizeAttributes(raw, defaults) {
+  if (!isObject(raw)) return clone(defaults)
+  const out = {}
+  for (const [kind, schema] of Object.entries(ATTRIBUTE_SCHEMAS)) {
+    if (!Array.isArray(raw[kind])) {
+      out[kind] = clone(defaults[kind])
+      continue
+    }
+    const seen = new Set()
+    out[kind] = raw[kind]
+      .filter((a) => isObject(a) && typeof a.id === 'string' && SLUG.test(a.id) && !seen.has(a.id) && seen.add(a.id))
+      .map((a) => {
+        const item = parse(schema, a, undefined)
+        if (!item.name.trim()) item.name = item.id
+        if (kind === 'colors' && !HEX.test(item.hex)) item.hex = '#FFFFFF'
+        return item
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
+  }
+  return out
+}
 const compact = (settings) => Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== null && v !== undefined))
 
 /** Validates one stored product. Returns null when it can't be used at all. */
 export function sanitizeProduct(raw) {
   if (!isObject(raw) || typeof raw.id !== 'string' || !raw.id || typeof raw.slug !== 'string' || !raw.slug) return null
-  if (!CATEGORIES.some((c) => c.id === raw.category)) return null
+  // Any category id is kept (Store Attributes may add categories); a product is never dropped because of it.
+  if (typeof raw.category !== 'string' || !SLUG.test(raw.category)) return null
   const p = parse(PRODUCT_SCHEMA, raw, undefined)
   if (!p.name.trim()) return null
   const dedupe = (list) => {
@@ -269,6 +314,19 @@ export function sanitizeSettings(raw, defaults) {
 
 export const sanitizeSetBuilder = (raw, defaults) => parse(SET_BUILDER_SCHEMA, raw, defaults)
 
+/**
+ * The About-page FAQ (Admin → FAQ). Written out rather than inferred from the defaults, because
+ * `published` must fall back to false: a value that cannot be read is a draft, never a live answer.
+ */
+const FAQ_SCHEMA = s.obj({
+  enabled: s.bool(true),
+  heading: s.str('Frequently Asked Questions', 80),
+  intro: s.str('', 300),
+  groupByCategory: s.bool(true),
+  categories: s.arr(s.obj({ id: s.str(''), name: s.str('', 60), enabled: s.bool(true) }), 12),
+  items: s.arr(s.obj({ id: s.str(''), categoryId: s.str('', 80), question: s.str('', 200), answer: s.str('', 2000), published: s.bool(false) }), 200),
+})
+
 export function sanitizeContent(raw, defaults) {
   const content = parse(schemaFromExample(defaults), raw, defaults)
   // The Popular Collections tabs are a fixed set; only their labels, links, visibility and order are editable.
@@ -277,6 +335,10 @@ export function sanitizeContent(raw, defaults) {
     const tab = stored.find((t) => t.id === d.id)
     return tab ? { ...tab, flag: d.flag } : clone(d)
   })
+  content.about.faq = parse(FAQ_SCHEMA, raw?.about?.faq, defaults.about.faq)
+  // A question whose category was deleted keeps its answer and moves out of the category.
+  const categoryIds = new Set(content.about.faq.categories.filter((c) => c.id).map((c) => c.id))
+  for (const item of content.about.faq.items) if (!categoryIds.has(item.categoryId)) item.categoryId = ''
   return content
 }
 
@@ -341,6 +403,7 @@ export function sanitizeStoreData(stored, seed, version) {
   const productIds = new Set(products.map((p) => p.id))
   return {
     data: {
+      attributes: sanitizeAttributes(stored.attributes, seed.attributes),
       products,
       collections: sanitizeCollections(stored.collections, seed.collections, productIds),
       content: sanitizeContent(stored.content, seed.content),
@@ -375,6 +438,7 @@ const ORDER_SCHEMA = s.obj({
   customer: s.obj({ email: s.str(''), phone: s.str(''), firstName: s.str(''), lastName: s.str('') }),
   shippingAddress: s.obj({ address: s.str(''), apartment: s.str(''), city: s.str(''), postalCode: s.str(''), country: s.str('') }),
   shippingMethod: s.obj({ id: s.str(''), name: s.str(''), eta: s.str(''), price: s.num(0, { min: 0 }) }),
+  payment: s.obj({ methodId: s.str(''), method: s.str(''), status: s.str('') }),
   notes: s.str(''),
   items: s.arr(
     s.obj({
@@ -418,7 +482,8 @@ export function sanitizeOrder(raw) {
         history: [{ at: raw.createdAt, status: 'placed', note: 'Demo order placed at checkout.' }],
       }
     : raw
-  const order = parse(ORDER_SCHEMA, { ...source, id: number, number }, undefined)
+  // Orders from the API keep their database id (used by the Admin's status / delete requests).
+  const order = parse(ORDER_SCHEMA, { ...source, id: typeof raw.id === 'string' && raw.id ? raw.id : number, number }, undefined)
   if (!order.history.length) order.history = [{ at: order.createdAt, status: order.status, note: '' }]
   return order
 }

@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
+import FaqSection from '../components/about/FaqSection.jsx'
 import Img from '../components/ui/Img.jsx'
 import { MATERIALS } from '../data/catalog.js'
-import { useContent } from '../store/hooks.js'
+import { useCatalog, useContent } from '../store/hooks.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import '../styles/pages.css'
 
@@ -11,6 +12,8 @@ const MATERIAL_IMAGES = ['creamLinen', 'taupeLinen', 'duvetWhite2', 'goldSilk']
 export default function AboutPage() {
   useDocumentTitle('About')
   const { about } = useContent()
+  // Fabric names and descriptions are the shared materials from Store Attributes (presets only as a fallback).
+  const { optionIndex } = useCatalog()
   return (
     <div className="about">
       <section className="about-hero">
@@ -22,7 +25,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" data-reveal>
         <div className="container about-intro">
           <h2>{about.introHeading}</h2>
           <div>
@@ -37,7 +40,7 @@ export default function AboutPage() {
 
       <section className="section section--beige">
         <div className="container editorial">
-          <Img name={about.philosophyImage} ratio="4 / 5" sizes="(max-width: 900px) 100vw, 45vw" />
+          <Img name={about.philosophyImage} ratio="4 / 5" sizes="(max-width: 900px) 100vw, 55vw" />
           <div className="editorial__text">
             {about.philosophyEyebrow && <p className="eyebrow">{about.philosophyEyebrow}</p>}
             <h2>{about.philosophyHeading}</h2>
@@ -67,12 +70,12 @@ export default function AboutPage() {
               <h2 id="mat-title">Our fabrics</h2>
             </div>
           </div>
-          <ul className="material-grid" role="list">
+          <ul className="material-grid" role="list" data-reveal-group>
             {FEATURED_MATERIALS.map((id, i) => (
               <li key={id} className="material-tile">
-                <Img name={MATERIAL_IMAGES[i]} alt="" ratio="4 / 3" sizes="(max-width: 700px) 100vw, 25vw" />
-                <h3>{MATERIALS[id].name}</h3>
-                <p>{MATERIALS[id].description}</p>
+                <Img name={MATERIAL_IMAGES[i]} alt="" ratio="4 / 3" sizes="(max-width: 520px) 100vw, (max-width: 900px) 50vw, 25vw" />
+                <h3>{(optionIndex.material[id] ?? MATERIALS[id]).name}</h3>
+                <p>{(optionIndex.material[id] ?? MATERIALS[id]).description}</p>
               </li>
             ))}
           </ul>
@@ -81,7 +84,7 @@ export default function AboutPage() {
 
       <section className="section section--beige">
         <div className="container editorial editorial--reverse">
-          <Img name={about.approachImage} ratio="4 / 3" sizes="(max-width: 900px) 100vw, 50vw" />
+          <Img name={about.approachImage} ratio="4 / 3" sizes="(max-width: 900px) 100vw, 55vw" />
           <div className="editorial__text">
             {about.approachEyebrow && <p className="eyebrow">{about.approachEyebrow}</p>}
             <h2>{about.approachHeading}</h2>
@@ -93,6 +96,10 @@ export default function AboutPage() {
           </div>
         </div>
       </section>
+
+      {/* Questions and answers from Admin -> FAQ. Only published answers are rendered; with nothing
+          published the section is left out entirely and the page ends with the section above. */}
+      <FaqSection faq={about.faq} />
     </div>
   )
 }

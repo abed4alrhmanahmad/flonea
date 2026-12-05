@@ -9,14 +9,25 @@ import { useCatalog, useContent } from '../store/hooks.js'
 import { safePath } from '../lib/links.js'
 import { orderedByFlag } from '../lib/merchandising.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
+import { useFirstViewDone } from '../lib/firstView.js'
 import '../styles/home.css'
 
 const BENEFIT_ICONS = { Leaf, Wind, Feather, WashingMachine, Sparkles, Heart, Moon, Sun }
 
 function Hero({ slides }) {
   const [index, setIndex] = useState(0)
+  // The other slides' photos load once the first one is on screen and the first view is done (or as soon
+  // as a visitor moves to them), so they don't compete with the main image. Shown slides keep theirs.
+  const [firstLoaded, setFirstLoaded] = useState(false)
+  const [seen, setSeen] = useState(() => new Set([0]))
+  const firstViewDone = useFirstViewDone()
+  const allImages = firstLoaded && firstViewDone
   const current = index % slides.length
-  const go = (i) => setIndex((i + slides.length) % slides.length)
+  const go = (i) => {
+    const next = (i + slides.length) % slides.length
+    setSeen((s) => (s.has(next) ? s : new Set(s).add(next)))
+    setIndex(next)
+  }
   return (
     <section className="hero" aria-roledescription="carousel" aria-label="Featured">
       {slides.map((slide, i) => (
@@ -29,7 +40,17 @@ function Hero({ slides }) {
           aria-hidden={i !== current}
           inert={i !== current ? true : undefined}
         >
-          <Img name={slide.image} alt="" sizes="100vw" priority={i === 0} className="hero__img" />
+          {(allImages || seen.has(i) || i === current) && (
+            <Img
+              name={slide.image}
+              alt=""
+              sizes="100vw"
+              priority={i === 0}
+              className="hero__img"
+              onLoad={i === 0 ? () => setFirstLoaded(true) : undefined}
+              onError={i === 0 ? () => setFirstLoaded(true) : undefined}
+            />
+          )}
           <div className="hero__overlay" />
           <div className="container hero__content">
             {slide.eyebrow && <p className="eyebrow eyebrow--light">{slide.eyebrow}</p>}
@@ -135,10 +156,11 @@ export default function HomePage() {
   const cards = home.categories.cards.filter((c) => c.enabled && collectionsById[c.collectionId]?.enabled)
   const chips = home.colors.chips.filter((c) => c.enabled && c.colorId)
   const reviews = home.testimonials.items.filter((r) => r.enabled && r.text.trim())
+  const heroShown = home.hero.enabled && slides.length > 0
 
   return (
     <>
-      {home.hero.enabled && slides.length > 0 && <Hero slides={slides} />}
+      {heroShown && <Hero slides={slides} />}
 
       {home.categories.enabled && cards.length > 0 && (
         <section className="section" aria-labelledby="cat-title">
@@ -149,11 +171,13 @@ export default function HomePage() {
                 {home.categories.subheading && <p>{home.categories.subheading}</p>}
               </div>
             </div>
-            <ul className="category-grid" role="list">
-              {cards.map((c) => (
+            {/* The cards settle in one after another — but only below a hero. With the hero switched
+                off in the Admin, this is the page's main image and must appear as early as possible. */}
+            <ul className="category-grid" role="list" {...(heroShown ? { 'data-reveal-group': '' } : {})}>
+              {cards.map((c, i) => (
                 <li key={c.id}>
                   <Link to={`/collections/${c.collectionId}`} className="category-card">
-                    <Img name={c.image || collectionsById[c.collectionId].image} alt="" ratio="4 / 3" sizes="(max-width: 700px) 100vw, 33vw" />
+                    <Img name={c.image || collectionsById[c.collectionId].image} alt="" ratio="4 / 3" sizes="(max-width: 700px) 120px, 33vw" priority={!heroShown && i < 3} />
                     <span className="category-card__body">
                       <span className="category-card__name">{c.name || collectionsById[c.collectionId].title}</span>
                       <span className="category-card__blurb">{c.blurb}</span>
@@ -170,7 +194,7 @@ export default function HomePage() {
       {home.popular.enabled && <PopularCollections section={home.popular} products={products} />}
 
       {home.materials.enabled && (
-        <section className="materials-band" aria-labelledby="materials-title">
+        <section className="materials-band home-later" aria-labelledby="materials-title" data-reveal>
           <Img name={home.materials.image} alt="" sizes="100vw" className="materials-band__bg" />
           <div className="container materials-band__inner">
             <h2 id="materials-title">
@@ -196,7 +220,7 @@ export default function HomePage() {
       )}
 
       {home.colors.enabled && chips.length > 0 && (
-        <section className="section" aria-labelledby="color-title">
+        <section className="section home-later" aria-labelledby="color-title" data-reveal>
           <div className="container">
             <div className="section-head">
               <h2 id="color-title">{home.colors.heading}</h2>
@@ -224,7 +248,7 @@ export default function HomePage() {
       )}
 
       {home.builder.enabled && (
-        <section className="section section--beige" aria-labelledby="builder-title">
+        <section className="section section--beige home-later" aria-labelledby="builder-title" data-reveal>
           <div className="container builder-promo">
             <div className="builder-promo__media">
               <Img name={home.builder.image} alt="" ratio="4 / 3" sizes="(max-width: 900px) 100vw, 50vw" />
@@ -251,7 +275,7 @@ export default function HomePage() {
       )}
 
       {home.story.enabled && (
-        <section className="section" aria-labelledby="story-title">
+        <section className="section home-later" aria-labelledby="story-title" data-reveal>
           <div className="container story">
             <Img name={home.story.image} alt={home.story.imageAlt} ratio="16 / 11" sizes="(max-width: 900px) 100vw, 50vw" className="story__img" />
             <div className="story__text">
@@ -273,7 +297,7 @@ export default function HomePage() {
       )}
 
       {home.testimonials.enabled && reviews.length > 0 && (
-        <section className="section section--beige" aria-labelledby="reviews-title">
+        <section className="section section--beige home-later" aria-labelledby="reviews-title" data-reveal>
           <div className="container">
             <div className="section-head">
               <div>
@@ -304,7 +328,7 @@ export default function HomePage() {
       )}
 
       {home.newsletter.enabled && (
-        <section className="section newsletter-band" aria-labelledby="news-title">
+        <section className="section newsletter-band home-later" aria-labelledby="news-title" data-reveal>
           <div className="container newsletter-band__inner">
             <div>
               <h2 id="news-title">{home.newsletter.heading}</h2>

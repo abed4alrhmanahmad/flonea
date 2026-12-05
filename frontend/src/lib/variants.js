@@ -1,11 +1,12 @@
-import { COLORS, MATERIALS, SIZES, CATEGORIES, PILLOW_SIZE_FOR_BED } from '../data/catalog.js'
+import { PILLOW_SIZE_FOR_BED } from '../data/catalog.js'
+import { attributeIndex, isAttributeActive } from './attributes.js'
 
 export const DEFAULT_LOW_STOCK_THRESHOLD = 4
 export const DIMENSIONS = ['material', 'color', 'size']
 /** Product field that lists each dimension's options. */
 export const OPTION_FIELDS = { material: 'materials', color: 'colors', size: 'sizes' }
-/** Shared presets, used as a fallback label for ids a product no longer defines. */
-export const OPTION_LIBRARIES = { material: MATERIALS, color: COLORS, size: SIZES }
+/** Store Attributes of one dimension (id → attribute): the source of every option label and swatch. */
+export const optionLibrary = (dimension) => attributeIndex()[dimension] ?? {}
 
 export const variantKey = ({ material, color, size }) => `${material}|${color}|${size}`
 export const parseVariantKey = (key) => {
@@ -17,7 +18,8 @@ export const roundMoney = (n) => Math.round(n * 100) / 100
 export const matchesRule = (rule, variant) => Object.entries(rule).every(([k, v]) => variant[k] === v)
 const unique = (arr) => [...new Set(arr)]
 const isNumber = (n) => typeof n === 'number' && Number.isFinite(n)
-const enabledOptions = (list) => (list ?? []).filter((o) => o.enabled !== false)
+/** Options a product offers: switched on for this product AND active in Store Attributes (like the database view). */
+const enabledOptions = (list, dimension) => (list ?? []).filter((o) => o.enabled !== false && isAttributeActive(dimension, o.id))
 
 /**
  * Editable product model (what the Admin edits and the store persists) — see src/store/seed.js.
@@ -34,15 +36,15 @@ const enabledOptions = (list) => (list ?? []).filter((o) => o.enabled !== false)
  * Every combination of a simple product's ENABLED options — including those that are not sold:
  *   restricted  removed by one of the product's `unavailable` rules (not produced)
  *   offered     false when the combination is restricted or switched off for this variant
- * Disabled options produce no combinations at all.
+ * Disabled options (and options whose Store Attribute is inactive) produce no combinations at all.
  */
 export function listCombinations(product) {
   const settingsByKey = product.variantSettings ?? {}
   const rules = product.unavailable ?? []
   const result = []
-  for (const m of enabledOptions(product.materials)) {
-    for (const c of enabledOptions(product.colors)) {
-      for (const s of enabledOptions(product.sizes)) {
+  for (const m of enabledOptions(product.materials, 'material')) {
+    for (const c of enabledOptions(product.colors, 'color')) {
+      for (const s of enabledOptions(product.sizes, 'size')) {
         const selection = { material: m.id, color: c.id, size: s.id }
         const key = variantKey(selection)
         const settings = settingsByKey[key] ?? {}
@@ -138,11 +140,24 @@ export function expandBundle({ components, discountPercent = 0, candidates }, pr
   return variants
 }
 
-/** Per-product option lookup: { material: { id: option }, color: {…}, size: {…} } with each option's position. */
+/** The shared parts of an option (names, dimensions, swatch) as Store Attributes define them. */
+function sharedLabels(dimension, id) {
+  const a = optionLibrary(dimension)[id]
+  if (!a) return {}
+  if (dimension === 'size') return { name: a.name, dims: a.dims, active: a.active }
+  if (dimension === 'color') return { name: a.name, hex: a.hex, active: a.active }
+  return { name: a.name, short: a.short, description: a.description, active: a.active }
+}
+
+/**
+ * Per-product option lookup: { material: { id: option }, color: {…}, size: {…} } with each option's
+ * position. The product's own values (price, surcharge, on/off) are kept; labels and swatches always
+ * come from Store Attributes, so a shared rename shows everywhere at once.
+ */
 function buildOptionInfo(product) {
   const info = {}
   for (const dim of DIMENSIONS) {
-    info[dim] = Object.fromEntries((product[OPTION_FIELDS[dim]] ?? []).map((o, order) => [o.id, { ...o, order }]))
+    info[dim] = Object.fromEntries((product[OPTION_FIELDS[dim]] ?? []).map((o, order) => [o.id, { ...o, ...sharedLabels(dim, o.id), order }]))
   }
   return info
 }
@@ -162,9 +177,9 @@ function finalizeProduct(product, variants, optionInfo) {
   const availableColors = ordered('color')
   const availableSizes = ordered('size')
   const prices = variants.map((v) => v.price)
-  const category = CATEGORIES.find((c) => c.id === product.category)
+  const category = attributeIndex().category[product.category]
   const status = product.status ?? 'active'
-  const name = (dim, id) => optionInfo[dim][id]?.name ?? OPTION_LIBRARIES[dim][id]?.name
+  const name = (dim, id) => optionInfo[dim][id]?.name ?? optionLibrary(dim)[id]?.name
   return {
     ...product,
     status,
@@ -220,16 +235,16 @@ export function buildCatalog(products) {
 }
 
 /**
- * Cross-product option index for shop filters: shared presets first (so filter labels stay
- * consistent), then any option a product defined itself under a new id.
+ * Cross-product option index for shop filters: Store Attributes (names, dimensions, swatches and display
+ * order), then — only for an id that is missing from Store Attributes — the product's own option.
  */
 export function buildOptionIndex(products) {
   const index = {}
   for (const dim of DIMENSIONS) {
-    index[dim] = Object.fromEntries(Object.entries(OPTION_LIBRARIES[dim]).map(([id, o]) => [id, { ...o, order: o.order ?? 0 }]))
+    index[dim] = Object.fromEntries(Object.entries(optionLibrary(dim)).map(([id, o]) => [id, { ...o, order: o.sortOrder ?? 0 }]))
     for (const p of products) {
       for (const id of p[OPTION_FIELDS[dim]]) {
-        if (!index[dim][id]) index[dim][id] = { ...p.optionInfo[dim][id], order: 100 + (p.optionInfo[dim][id]?.order ?? 0) }
+        if (!index[dim][id]) index[dim][id] = { ...p.optionInfo[dim][id], order: 100000 + (p.optionInfo[dim][id]?.order ?? 0) }
       }
     }
   }
@@ -238,10 +253,10 @@ export function buildOptionIndex(products) {
 
 // ─── Option labels ───────────────────────────────────────────────────────────
 
-/** A product's own definition of an option, falling back to the shared preset. */
+/** An option as this product offers it (labels from Store Attributes), or the shared attribute. */
 export function getOptionInfo(product, dimension, id) {
   if (id == null) return null
-  return product?.optionInfo?.[dimension]?.[id] ?? OPTION_LIBRARIES[dimension]?.[id] ?? { id, name: id }
+  return product?.optionInfo?.[dimension]?.[id] ?? optionLibrary(dimension)[id] ?? { id, name: id }
 }
 
 /** Short display label: material short name, colour name or size name. */

@@ -4,7 +4,8 @@
  * While editing, number fields may hold strings (so a half-typed "12." or an empty box is allowed);
  * `toProduct()` converts them, and `validateProduct()` reports anything that isn't valid yet.
  */
-import { CATEGORIES, COLLECTIONS } from '../../data/catalog.js'
+import { COLLECTIONS } from '../../data/catalog.js'
+import { categoryName as attributeCategoryName, getAttribute, isAttributeActive } from '../../lib/attributes.js'
 import { isImageRef } from '../../data/images.js'
 import { DIMENSIONS, OPTION_FIELDS, listCombinations } from '../../lib/variants.js'
 import { SET_ROLES } from '../../data/setBuilder.js'
@@ -20,7 +21,7 @@ export const STATUS_OPTIONS = [
   { value: 'archived', label: 'Archived — hidden, kept for records' },
 ]
 
-export const categoryName = (id) => CATEGORIES.find((c) => c.id === id)?.name ?? id
+export const categoryName = attributeCategoryName
 export const isPillowCategory = (category) => SET_ROLES.find((r) => r.id === 'pillow').categories.includes(category)
 export const setRoleForCategory = (category) => SET_ROLES.find((r) => r.categories.includes(category)) ?? null
 
@@ -72,9 +73,11 @@ export function toProduct(draft) {
   p.tagline = p.tagline.trim()
   p.skuPrefix = p.skuPrefix.trim().toUpperCase()
   p.defaultStock = isInt(p.defaultStock) ? num(p.defaultStock) : 0
-  p.sizes = p.sizes.map((s) => ({ ...s, name: s.name.trim(), dims: (s.dims ?? '').trim(), price: isNum(s.price) ? num(s.price) : 0 }))
-  p.materials = p.materials.map((m) => ({ ...m, name: m.name.trim(), short: (m.short || m.name).trim(), surcharge: isNum(m.surcharge) ? num(m.surcharge) : 0 }))
-  p.colors = p.colors.map((c) => ({ ...c, name: c.name.trim(), hex: c.hex.trim().toUpperCase() }))
+  // Names, dimensions and swatches are the shared Store Attributes; only the product's own values are edited here.
+  const shared = (dim, o, pick) => ({ ...o, ...pick(getAttribute(dim, o.id) ?? {}) })
+  p.sizes = p.sizes.map((s) => ({ ...shared('size', s, (a) => (a.id ? { name: a.name, dims: a.dims } : {})), price: isNum(s.price) ? num(s.price) : 0 }))
+  p.materials = p.materials.map((m) => ({ ...shared('material', m, (a) => (a.id ? { name: a.name, short: a.short, description: a.description } : {})), surcharge: isNum(m.surcharge) ? num(m.surcharge) : 0 }))
+  p.colors = p.colors.map((c) => shared('color', c, (a) => (a.id ? { name: a.name, hex: a.hex } : {})))
   p.variantSettings = Object.fromEntries(
     Object.entries(p.variantSettings ?? {})
       .map(([key, v]) => {
@@ -104,8 +107,10 @@ export function toProduct(draft) {
  * Validates a draft. Returns { errors, warnings }: `errors` (field → message) block saving;
  * `warnings` are shown but don't block.
  * Active products must be complete (images and at least one purchasable variant); drafts may be unfinished.
+ * `initial` is the product as the editor loaded it: inactive categories and attributes it already had
+ * may stay, but they can't be newly chosen (the database enforces the same rule).
  */
-export function validateProduct(draft, { products, previewVariants = null }) {
+export function validateProduct(draft, { products, previewVariants = null, initial = null }) {
   const errors = {}
   const warnings = []
   const active = draft.status === 'active'
@@ -119,7 +124,10 @@ export function validateProduct(draft, { products, previewVariants = null }) {
   else if (RESERVED_SLUGS.has(slug)) errors.slug = 'This slug is reserved — choose another.'
   else if (products.some((p) => p.id !== draft.id && p.slug === slug)) errors.slug = 'Another product already uses this slug.'
 
-  if (!CATEGORIES.some((c) => c.id === draft.category)) errors.category = 'Choose a category.'
+  const category = getAttribute('category', draft.category)
+  if (!category) errors.category = 'Choose a category.'
+  else if (category.active === false && active) errors.category = `“${category.name}” is inactive, so its products can’t be active. Choose an active category, or save as a draft.`
+  else if (category.active === false && initial?.category !== draft.category) errors.category = `“${category.name}” is inactive. Choose an active category, or reactivate it in Store Attributes.`
   if (draft.skuPrefix && !/^[A-Za-z0-9-]{1,30}$/.test(draft.skuPrefix.trim())) errors.skuPrefix = 'Use letters, numbers and hyphens (max 30).'
   if (draft.description.length > 5000) errors.description = 'Keep the description under 5,000 characters.'
 
@@ -131,16 +139,19 @@ export function validateProduct(draft, { products, previewVariants = null }) {
   if (!draft.bundle) {
     const checkList = (dim, label) => {
       const list = draft[OPTION_FIELDS[dim]]
+      const had = new Set((initial?.[OPTION_FIELDS[dim]] ?? []).map((o) => o.id))
       const ids = new Set()
       list.forEach((o, i) => {
+        const shared = getAttribute(dim, o.id)
+        const name = shared?.name ?? o.name ?? o.id
         if (!o.id || !SLUG_PATTERN.test(o.id)) errors[`${dim}.${i}.id`] = `${label} ${i + 1} has an invalid id.`
-        if (ids.has(o.id)) errors[`${dim}.${i}.id`] = `Two ${label.toLowerCase()}s use the id “${o.id}”.`
+        else if (ids.has(o.id)) errors[`${dim}.${i}.id`] = `${label} “${name}” is assigned twice.`
+        else if (!shared) errors[`${dim}.${i}.id`] = `${label} “${name}” no longer exists in Store Attributes. Remove it from this product.`
+        else if (!isAttributeActive(dim, o.id) && !had.has(o.id)) errors[`${dim}.${i}.id`] = `${label} “${name}” is inactive and can’t be added. Reactivate it in Store Attributes first.`
         ids.add(o.id)
-        if (!o.name.trim()) errors[`${dim}.${i}.name`] = `${label} ${i + 1} needs a name.`
-        if (dim === 'size' && (!isNum(o.price) || num(o.price) < 0)) errors[`${dim}.${i}.price`] = `Enter a price of 0 or more for ${o.name || `size ${i + 1}`}.`
+        if (dim === 'size' && (!isNum(o.price) || num(o.price) < 0)) errors[`${dim}.${i}.price`] = `Enter a price of 0 or more for ${name}.`
         if (dim === 'size' && isNum(o.price) && num(o.price) > 100000) errors[`${dim}.${i}.price`] = 'That price looks too high.'
-        if (dim === 'material' && o.surcharge !== '' && o.surcharge != null && !isNum(o.surcharge)) errors[`${dim}.${i}.surcharge`] = `Enter a number for the ${o.name || 'material'} surcharge.`
-        if (dim === 'color' && !HEX_PATTERN.test(o.hex.trim())) errors[`${dim}.${i}.hex`] = `Enter a valid hex colour for ${o.name || `colour ${i + 1}`} (e.g. #DDC9BA).`
+        if (dim === 'material' && o.surcharge !== '' && o.surcharge != null && !isNum(o.surcharge)) errors[`${dim}.${i}.surcharge`] = `Enter a number for the ${name} surcharge.`
       })
     }
     checkList('size', 'Size')

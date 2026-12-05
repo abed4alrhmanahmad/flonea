@@ -1,20 +1,19 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Eye, FlaskConical, ReceiptText, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, ReceiptText, Trash2 } from 'lucide-react'
 import Drawer from '../../components/ui/Drawer.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
 import Img from '../../components/ui/Img.jsx'
 import { formatPrice, pluralize } from '../../lib/format.js'
 import { ORDER_STATUSES } from '../../store/schema.js'
 import { useStore } from '../../store/hooks.js'
-import { addSampleOrders, deleteOrder, getCatalog, removeSampleOrders, updateOrderStatus } from '../../store/store.js'
+import { deleteOrder, updateOrderStatus } from '../../store/store.js'
 import { useToast } from '../../context/ToastContext.jsx'
 import { useConfirm } from '../components/ConfirmContext.jsx'
 import { Card, DemoNote, PageHeader, SearchInput, SelectField, StatusBadge, TextField } from '../components/ui.jsx'
 import { formatDateTime } from '../lib/listUtils.js'
-import { buildSampleOrders } from '../lib/sampleOrders.js'
 
-const STATUS_LABEL = { placed: 'Placed', processing: 'Processing', shipped: 'Shipped (demo)', delivered: 'Delivered (demo)', cancelled: 'Cancelled' }
+const STATUS_LABEL = { placed: 'Placed', processing: 'Processing', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled' }
 const customerName = (o) => `${o.customer.firstName} ${o.customer.lastName}`.trim() || o.customer.email || 'Unknown'
 
 function OrderDetail({ order, onClose }) {
@@ -22,23 +21,35 @@ function OrderDetail({ order, onClose }) {
   const confirm = useConfirm()
   const [status, setStatus] = useState(order.status)
   const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const applyStatus = async (next = status) => {
+    if (busy) return
     if (next === 'cancelled') {
-      const ok = await confirm({ title: `Cancel demo order ${order.number}?`, message: 'The order is marked as cancelled in this browser. Nothing is refunded or emailed — no payment was ever taken.', confirmLabel: 'Cancel order', tone: 'danger' })
+      const ok = await confirm({
+        title: `Cancel order ${order.number}?`,
+        message: 'Its items go back into stock. A cancelled order can’t be reopened. The customer is not e-mailed — contact them yourself if needed.',
+        confirmLabel: 'Cancel order',
+        tone: 'danger',
+      })
       if (!ok) return
     }
-    const result = updateOrderStatus(order.id, next, note)
+    setBusy(true)
+    const result = await updateOrderStatus(order.id, next, note)
+    setBusy(false)
     if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t update the order', message: result.error })
     setNote('')
     setStatus(next)
-    notify({ title: `${order.number}: ${STATUS_LABEL[next]}`, message: 'Demo status only — no email was sent and nothing was shipped.' })
+    notify({ title: `${order.number}: ${STATUS_LABEL[next]}`, message: next === 'cancelled' ? 'Its stock was returned. No e-mail was sent.' : 'Saved. No e-mail was sent to the customer.' })
   }
 
   const remove = async () => {
-    const ok = await confirm({ title: `Delete ${order.sample ? 'sample' : 'demo'} order ${order.number}?`, message: 'It is removed from this browser’s order list. This can’t be undone.', confirmLabel: 'Delete order', tone: 'danger' })
+    const ok = await confirm({ title: `Delete cancelled order ${order.number}?`, message: 'The order and its history are removed permanently. This can’t be undone.', confirmLabel: 'Delete order', tone: 'danger' })
     if (!ok) return
-    deleteOrder(order.id)
+    setBusy(true)
+    const result = await deleteOrder(order.id)
+    setBusy(false)
+    if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t delete the order', message: result.error })
     notify({ tone: 'info', title: `Deleted ${order.number}` })
     onClose()
   }
@@ -52,9 +63,11 @@ function OrderDetail({ order, onClose }) {
       className="adm-drawer"
       footer={
         <>
-          <button type="button" className="btn btn--light btn--sm" onClick={remove} style={{ marginRight: 'auto' }}>
-            <Trash2 size={14} aria-hidden="true" /> Delete
-          </button>
+          {order.status === 'cancelled' && (
+            <button type="button" className="btn btn--light btn--sm" onClick={remove} disabled={busy} style={{ marginRight: 'auto' }}>
+              <Trash2 size={14} aria-hidden="true" /> Delete
+            </button>
+          )}
           <button type="button" className="btn btn--sm" onClick={onClose}>
             Close
           </button>
@@ -63,14 +76,9 @@ function OrderDetail({ order, onClose }) {
     >
       <div className="adm-inline">
         <StatusBadge status={order.status} />
-        {order.sample && <StatusBadge status="sample" label="Sample order" />}
         <span className="muted">{formatDateTime(order.createdAt)}</span>
       </div>
-      {order.sample ? (
-        <DemoNote tone="warning">Sample order for interface testing — not placed by anyone.</DemoNote>
-      ) : (
-        <DemoNote>Demo order placed through this browser’s checkout. No payment was taken and nothing will be shipped.</DemoNote>
-      )}
+      {order.payment?.method && <DemoNote>Payment: {order.payment.method}. Nothing is charged online.</DemoNote>}
 
       <section className="adm-stack" aria-label="Customer and delivery">
         <dl className="adm-dl">
@@ -144,7 +152,7 @@ function OrderDetail({ order, onClose }) {
             <dd>{order.totals.shipping === 0 ? 'Free' : formatPrice(order.totals.shipping)}</dd>
           </div>
           <div className="is-total">
-            <dt>Total (demo)</dt>
+            <dt>Total</dt>
             <dd>{formatPrice(order.totals.total)}</dd>
           </div>
         </dl>
@@ -152,23 +160,23 @@ function OrderDetail({ order, onClose }) {
 
       <section className="adm-stack adm-card" aria-labelledby="order-status" style={{ gap: 'var(--space-3)' }}>
         <h3 id="order-status" className="adm-card__title">
-          Update status (demo)
+          Update status
         </h3>
         <div className="adm-form-grid">
           <SelectField label="Status" value={status} onChange={setStatus} options={ORDER_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
           <TextField label="Note (optional)" value={note} maxLength={300} onChange={setNote} placeholder="e.g. Packed for pick-up" />
         </div>
         <div className="adm-inline">
-          <button type="button" className="btn btn--sm" onClick={() => applyStatus()} disabled={status === order.status && !note.trim()}>
-            Save status
+          <button type="button" className="btn btn--sm" onClick={() => applyStatus()} disabled={busy || (status === order.status && !note.trim())}>
+            {busy ? 'Saving…' : 'Save status'}
           </button>
           {order.status !== 'cancelled' && (
-            <button type="button" className="btn btn--light btn--sm" onClick={() => applyStatus('cancelled')}>
+            <button type="button" className="btn btn--light btn--sm" onClick={() => applyStatus('cancelled')} disabled={busy}>
               Cancel order
             </button>
           )}
         </div>
-        <p className="adm-field__hint">Changing a status only updates this record. It does not send emails, ship parcels, refund or contact anyone.</p>
+        <p className="adm-field__hint">A status change is saved to the order and its history. Cancelling returns the items to stock and can’t be undone. No e-mails are sent.</p>
         <ol className="adm-timeline" role="list" aria-label="Status history">
           {[...order.history].reverse().map((h, i) => (
             <li key={i}>
@@ -186,78 +194,39 @@ function OrderDetail({ order, onClose }) {
 
 export default function OrdersPage() {
   const { orders } = useStore()
-  const { notify } = useToast()
-  const confirm = useConfirm()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
-  const [kind, setKind] = useState('all')
   const [asc, setAsc] = useState(false)
   const [openId, setOpenId] = useState(null)
-  const sampleCount = orders.filter((o) => o.sample).length
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = orders.filter((o) => {
       if (status !== 'all' && o.status !== status) return false
-      if (kind === 'demo' && o.sample) return false
-      if (kind === 'sample' && !o.sample) return false
       if (q && !`${o.number} ${customerName(o)} ${o.customer.email} ${o.items.map((i) => i.name).join(' ')}`.toLowerCase().includes(q)) return false
       return true
     })
     return [...list].sort((a, b) => (asc ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt)))
-  }, [orders, query, status, kind, asc])
-
-  const loadSamples = () => {
-    const samples = buildSampleOrders(getCatalog())
-    if (!samples.length) return notify({ tone: 'error', title: 'Couldn’t build sample orders', message: 'No purchasable products are available.' })
-    addSampleOrders(samples)
-    notify({ title: `Added ${samples.length} sample orders`, message: 'They are labelled “Sample” and never counted as demo sales.' })
-  }
-  const clearSamples = async () => {
-    if (await confirm({ title: 'Remove all sample orders?', message: 'Real demo orders from the checkout are kept.', confirmLabel: 'Remove samples', tone: 'danger' })) {
-      removeSampleOrders()
-      notify({ tone: 'info', title: 'Sample orders removed' })
-    }
-  }
+  }, [orders, query, status, asc])
 
   const open = orders.find((o) => o.id === openId)
 
   return (
     <>
-      <PageHeader
-        title="Orders"
-        description="Demo orders placed through this browser’s checkout. No payments are taken and nothing is shipped."
-        actions={
-          <>
-            <button type="button" className="btn btn--light btn--sm" onClick={loadSamples}>
-              <FlaskConical size={15} aria-hidden="true" /> Add sample orders
-            </button>
-            {sampleCount > 0 && (
-              <button type="button" className="btn btn--light btn--sm" onClick={clearSamples}>
-                Remove samples ({sampleCount})
-              </button>
-            )}
-          </>
-        }
-      />
+      <PageHeader title="Orders" description="Orders placed through the storefront checkout (guest checkout, Cash on Delivery), newest first." />
 
       {orders.length === 0 ? (
         <Card>
           <EmptyState
             icon={ReceiptText}
-            title="No demo orders yet"
+            title="No orders yet"
             actions={
-              <>
-                <a href="/shop" target="_blank" rel="noopener noreferrer" className="btn btn--sm">
-                  Place a demo order in the store
-                </a>
-                <button type="button" className="btn btn--outline btn--sm" onClick={loadSamples}>
-                  Add sample orders
-                </button>
-              </>
+              <a href="/shop" target="_blank" rel="noopener noreferrer" className="btn btn--sm">
+                Open the store
+              </a>
             }
           >
-            <p>Orders appear here after someone completes the demo checkout in this browser. You can also add clearly-labelled sample orders to try this screen.</p>
+            <p>Orders appear here as soon as a customer completes the checkout.</p>
           </EmptyState>
         </Card>
       ) : (
@@ -274,14 +243,6 @@ export default function OrdersPage() {
                       {STATUS_LABEL[s]}
                     </option>
                   ))}
-                </select>
-              </label>
-              <label className="adm-filter">
-                Type
-                <select className="select" value={kind} onChange={(e) => setKind(e.target.value)}>
-                  <option value="all">Demo &amp; sample</option>
-                  <option value="demo">Demo orders only</option>
-                  <option value="sample">Sample orders only</option>
                 </select>
               </label>
             </div>
@@ -312,8 +273,7 @@ export default function OrdersPage() {
                     <td className="nowrap">
                       <button type="button" className="text-btn" style={{ color: 'var(--text)', fontWeight: 500 }} onClick={() => setOpenId(o.id)}>
                         {o.number}
-                      </button>{' '}
-                      {o.sample && <StatusBadge status="sample" />}
+                      </button>
                     </td>
                     <td className="nowrap">{formatDateTime(o.createdAt)}</td>
                     <td>
@@ -343,7 +303,7 @@ export default function OrdersPage() {
           {visible.length === 0 && <p className="muted" style={{ padding: 'var(--space-4)' }}>No orders match these filters.</p>}
           <div className="adm-table-foot">
             <span>
-              {visible.length} of {orders.length} orders · Demo orders don’t change inventory. <Link to="/admin/inventory">Inventory</Link>
+              {visible.length} of {orders.length} orders · Placing an order reserves its stock; cancelling returns it. <Link to="/admin/inventory">Inventory</Link>
             </span>
           </div>
         </Card>

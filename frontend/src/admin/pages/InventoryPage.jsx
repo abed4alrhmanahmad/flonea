@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Boxes } from 'lucide-react'
 import EmptyState from '../../components/ui/EmptyState.jsx'
-import { CATEGORIES } from '../../data/catalog.js'
 import { formatPrice } from '../../lib/format.js'
 import { useStore } from '../../store/hooks.js'
 import { patchProduct, setVariantAvailable, setVariantStock, updateSettings } from '../../store/store.js'
@@ -18,7 +17,9 @@ function StockInput({ row, onSave }) {
   const [value, setValue] = useState(null)
   const [error, setError] = useState('')
   const shown = value ?? String(row.stock)
-  const commit = () => {
+  const [saving, setSaving] = useState(false)
+  const commit = async () => {
+    if (saving) return
     if (value === null || value === String(row.stock)) {
       setValue(null)
       return
@@ -29,8 +30,11 @@ function StockInput({ row, onSave }) {
       return
     }
     setError('')
-    setValue(null)
-    onSave(row, qty)
+    setSaving(true)
+    const ok = await onSave(row, qty)
+    setSaving(false)
+    if (ok) setValue(null)
+    else setError('Not saved — try again')
   }
   return (
     <span className="adm-stack" style={{ gap: 2, justifyItems: 'end' }}>
@@ -45,6 +49,8 @@ function StockInput({ row, onSave }) {
         step="1"
         inputMode="numeric"
         value={shown}
+        readOnly={saving}
+        aria-busy={saving || undefined}
         aria-invalid={Boolean(error) || undefined}
         onChange={(e) => {
           setValue(e.target.value)
@@ -73,10 +79,11 @@ function ThresholdForm({ settings }) {
   const [value, setValue] = useState(String(settings.inventory.lowStockThreshold))
   const valid = Number.isInteger(Number(value)) && Number(value) >= 0 && value.trim() !== ''
   const changed = valid && Number(value) !== settings.inventory.lowStockThreshold
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault()
     if (!valid) return
-    updateSettings({ ...settings, inventory: { ...settings.inventory, lowStockThreshold: Number(value) } }, `Set the low-stock threshold to ${value}.`)
+    const result = await updateSettings({ ...settings, inventory: { ...settings.inventory, lowStockThreshold: Number(value) } }, `Set the low-stock threshold to ${value}.`)
+    if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t save the threshold', message: result.error })
     notify({ title: `Low-stock threshold set to ${value}`, message: 'Product pages show “Only N left” at or below this level.' })
   }
   return (
@@ -122,13 +129,17 @@ export default function InventoryPage() {
     setParams(next === 'all' ? {} : { state: next }, { replace: true })
   }
 
-  const saveStock = (row, qty) => {
-    const result = setVariantStock(row.productId, row.selection, qty)
-    if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t update stock', message: result.error })
+  const saveStock = async (row, qty) => {
+    const result = await setVariantStock(row.productId, row.selection, qty)
+    if (!result.ok) {
+      notify({ tone: 'error', title: 'Couldn’t update stock', message: result.error })
+      return false
+    }
     notify({ title: `Stock updated: ${qty}`, message: `${row.product.name} — ${row.label}` })
+    return true
   }
-  const toggleOffered = (row, on) => {
-    const result = setVariantAvailable(row.productId, row.selection, on)
+  const toggleOffered = async (row, on) => {
+    const result = await setVariantAvailable(row.productId, row.selection, on)
     if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t update', message: result.error })
     notify({ tone: on ? 'success' : 'info', title: on ? 'Variant offered again' : 'Variant marked unavailable', message: `${row.product.name} — ${row.label}` })
   }
@@ -148,7 +159,7 @@ export default function InventoryPage() {
   return (
     <>
       <PageHeader title="Inventory" description="Stock per variant for every single-item product. Ready-made sets take their stock from the products they contain." />
-      <DemoNote>Stock is never deducted automatically: adding to a cart reserves nothing, and demo orders don’t change inventory. Quantities change only when you edit them.</DemoNote>
+      <DemoNote>Placing an order reserves its stock and cancelling an order returns it. Adding to a cart reserves nothing. Other changes happen only when you edit a quantity here.</DemoNote>
 
       <section className="adm-stats" aria-label="Inventory summary">
         <StatTile label="Offered variants" value={summary.offered} note={`${summary.counts.off} not offered`} />
@@ -206,9 +217,10 @@ export default function InventoryPage() {
                   }}
                 >
                   <option value="all">All categories</option>
-                  {CATEGORIES.filter((c) => c.id !== 'bedding-sets').map((c) => (
+                  {catalog.attributes.categories.filter((c) => c.id !== 'bedding-sets').map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
+                      {c.active ? '' : ' (inactive)'}
                     </option>
                   ))}
                 </select>
@@ -318,9 +330,10 @@ export default function InventoryPage() {
                         size="sm"
                         checked={product.status === 'active'}
                         label={product.status === 'active' ? 'Active' : product.status === 'archived' ? 'Archived' : 'Draft'}
-                        onChange={(on) => {
-                          const result = patchProduct(product.id, { status: on ? 'active' : 'draft' }, `${on ? 'Activated' : 'Marked unavailable'} “${product.name}”.`)
-                          if (result.ok) notify({ tone: on ? 'success' : 'info', title: on ? `“${product.name}” is available again` : `“${product.name}” is now unavailable`, message: on ? 'Active on the storefront.' : 'Moved to Draft — hidden from customers.' })
+                        onChange={async (on) => {
+                          const result = await patchProduct(product.id, { status: on ? 'active' : 'draft' }, `${on ? 'Activated' : 'Marked unavailable'} “${product.name}”.`)
+                          if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t update the product', message: result.error })
+                          notify({ tone: on ? 'success' : 'info', title: on ? `“${product.name}” is available again` : `“${product.name}” is now unavailable`, message: on ? 'Active on the storefront.' : 'Moved to Draft — hidden from customers.' })
                         }}
                       />
                     </td>

@@ -101,7 +101,7 @@ function buildResolved(line, info) {
   }
 }
 
-// ─── Shipping (demo rules from Admin → Settings) ────────────────────────────
+// ─── Shipping (rules from Admin → Settings; the server re-checks them at checkout) ──
 
 /** Delivery methods customers can choose. */
 export const getShippingMethods = () => getSettings().shipping.methods.filter((m) => m.enabled)

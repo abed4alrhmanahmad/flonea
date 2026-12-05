@@ -127,10 +127,179 @@ const FOOTER_COLUMNS = [
     title: 'Customer Care',
     links: [
       { id: 'f-shipping', to: '/help/shipping-returns', label: 'Shipping & Returns' },
-      { id: 'f-faq', to: '/help/faq', label: 'FAQ' },
+      { id: 'f-faq', to: '/about#faq', label: 'FAQ' },
       { id: 'f-contact', to: '/help/contact', label: 'Contact' },
       { id: 'f-account', to: '/account', label: 'My Account' },
     ],
+  },
+]
+
+/**
+ * About-page FAQ (Admin → FAQ). Stored with the rest of the About page content, so the FAQ needs no
+ * table or content system of its own.
+ *
+ * Every published answer below describes how this website actually works, or points the customer at the
+ * page that carries the live figures. Delivery times, delivery costs, cancellation and returns are
+ * business commitments only the store owner can make, so those questions ship as unpublished drafts
+ * with an empty answer: the Admin writes the answer and publishes it. An answer that is empty is never
+ * shown to a customer, published or not.
+ */
+const FAQ_CATEGORIES = [
+  { id: 'faq-orders', name: 'Orders & Payments', enabled: true },
+  { id: 'faq-products', name: 'Products & Sizes', enabled: true },
+  { id: 'faq-shipping', name: 'Shipping & Delivery', enabled: true },
+  { id: 'faq-sets', name: 'Sets & Customization', enabled: true },
+  { id: 'faq-support', name: 'Returns & Customer Support', enabled: true },
+]
+
+const FAQ_ITEMS = [
+  // ── Orders & Payments ──
+  {
+    id: 'faq-place-order',
+    categoryId: 'faq-orders',
+    question: 'How can I place an order?',
+    answer:
+      'Choose the size, fabric and colour on any product page, add the piece to your cart, then open your cart and continue to checkout. Placing an order needs a FLONEA account — you can create one in a moment on the way through. Before you confirm, the checkout page shows the full total, including delivery.',
+    published: true,
+  },
+  {
+    id: 'faq-account-needed',
+    categoryId: 'faq-orders',
+    question: 'Do I need an account to order?',
+    answer:
+      'Browsing, your cart and your wishlist are open to everyone. An account is needed only to place an order, so that you can see the order and follow its progress afterwards. Signing in or registering takes a moment at checkout, and your cart is kept while you do it.',
+    published: true,
+  },
+  {
+    id: 'faq-payment-methods',
+    categoryId: 'faq-orders',
+    question: 'Which payment methods do you accept?',
+    answer:
+      'Cash on Delivery is the payment method offered at checkout today: you pay in cash when your order is handed to you, so no card details are entered or stored. The checkout page always lists the methods that are currently available, so it is the place to check before you confirm.',
+    published: true,
+  },
+  {
+    id: 'faq-order-status',
+    categoryId: 'faq-orders',
+    question: 'How can I follow my order?',
+    answer:
+      'Sign in and open My Account → Orders. Each order lists what you bought, the delivery details and the totals, and its status changes as we prepare and send it.',
+    published: true,
+  },
+  {
+    id: 'faq-change-cancel',
+    categoryId: 'faq-orders',
+    question: 'Can I change or cancel my order?',
+    answer: '',
+    published: false,
+  },
+
+  // ── Products & Sizes ──
+  {
+    id: 'faq-sizes',
+    categoryId: 'faq-products',
+    question: 'What sizes are available?',
+    answer:
+      'Every product page lists the sizes that piece comes in with its exact dimensions, and you can narrow the shop by size. Duvet covers follow your bed size, while pillows and pillowcases have their own sizes — so it is worth checking the measurements of the bed or pillow you are buying for.',
+    published: true,
+  },
+  {
+    id: 'faq-materials',
+    categoryId: 'faq-products',
+    question: 'What materials does FLONEA offer?',
+    answer:
+      'Our main fabrics are organic cotton, stonewashed linen, bamboo lyocell and mulberry silk; you can read about each one in Our fabrics further up this page. Every product page names the fabric that piece is made from and describes how it feels, and the shop can be filtered by material.',
+    published: true,
+  },
+  {
+    id: 'faq-sensitive-skin',
+    categoryId: 'faq-products',
+    question: 'Are your products suitable for sensitive skin?',
+    answer:
+      'We choose smooth, breathable fabrics and soft finishes with sensitive skin in mind, and we describe every fabric openly so you can judge for yourself. Everyone’s skin is different, though, and we make no medical claims: if you have a skin condition, please check the fabric details with your doctor.',
+    published: true,
+  },
+  {
+    id: 'faq-insert-included',
+    categoryId: 'faq-products',
+    question: 'Is a duvet insert included?',
+    answer:
+      'No — duvet covers and bedding sets include covers only. Pillows are included only where the product page says so, so the contents are always listed before you buy.',
+    published: true,
+  },
+  {
+    id: 'faq-care',
+    categoryId: 'faq-products',
+    question: 'How should I care for my bedding?',
+    answer:
+      'Each product page carries its own care notes, and our Care Guide covers washing, drying and looking after silk in more detail. Natural fabrics keep their softness longest with a gentle wash and a mild, fragrance-free detergent.',
+    published: true,
+  },
+
+  // ── Shipping & Delivery ──
+  {
+    id: 'faq-countries',
+    categoryId: 'faq-shipping',
+    question: 'Which countries do you ship to?',
+    answer:
+      'The countries we deliver to are the ones listed in the country menu at checkout, and that list is always current. If you do not see yours, please contact us before ordering.',
+    published: true,
+  },
+  {
+    id: 'faq-delivery-time',
+    categoryId: 'faq-shipping',
+    question: 'How long does delivery take?',
+    answer: '',
+    published: false,
+  },
+  {
+    id: 'faq-delivery-cost',
+    categoryId: 'faq-shipping',
+    question: 'How much does delivery cost?',
+    answer: '',
+    published: false,
+  },
+
+  // ── Sets & Customization ──
+  {
+    id: 'faq-sets-vs-items',
+    categoryId: 'faq-sets',
+    question: 'What is the difference between individual items and full sets?',
+    answer:
+      'An individual item is one piece — a duvet cover, a pillow or a pillowcase — in the size, fabric and colour you choose. A ready-made bedding set is a fixed combination of pieces sold together at a single price, which can work out lower than buying the same pieces separately. Each set’s page lists exactly what it contains.',
+    published: true,
+  },
+  {
+    id: 'faq-build-a-set',
+    categoryId: 'faq-sets',
+    question: 'How does Build a Set work?',
+    answer:
+      'Build a Set pairs pillows and pillowcases with a duvet cover in one go. Choose a pillow product first — with its own size, fabric, colour and quantity — then a duvet cover for your bed. The pieces are added to your cart as one custom set and priced at the normal catalogue price of each piece.',
+    published: true,
+  },
+  {
+    id: 'faq-mix-fabrics',
+    categoryId: 'faq-sets',
+    question: 'Can I mix fabrics and colours in one set?',
+    answer:
+      'Yes. In Build a Set every piece keeps its own size, fabric and colour, so nothing has to match — a linen duvet cover with silk pillowcases is a perfectly ordinary order. Ready-made sets are fixed combinations, shown on their own product pages.',
+    published: true,
+  },
+
+  // ── Returns & Customer Support ──
+  {
+    id: 'faq-contact-support',
+    categoryId: 'faq-support',
+    question: 'How can I contact customer support?',
+    answer: 'You will find our contact details and our studio hours on the Contact page, and they are repeated in the footer of every page.',
+    published: true,
+  },
+  {
+    id: 'faq-returns',
+    categoryId: 'faq-support',
+    question: 'Can I return or exchange an item?',
+    answer: '',
+    published: false,
   },
 ]
 
@@ -234,6 +403,15 @@ export const DEFAULT_CONTENT = {
     approachText:
       'From the first stitch to the final touch, every piece is designed for how you actually sleep: covers that stay in place, pillowcases that close neatly, sets matched in size and colour, and care guidance that keeps natural fabrics soft for years.',
     approachImage: 'sleeping',
+    // The FAQ shown at the bottom of the About page (/about#faq), managed in Admin → FAQ.
+    faq: {
+      enabled: true,
+      heading: 'Frequently Asked Questions',
+      intro: 'A few things customers ask us most often — about our fabrics and sizes, building a set, and ordering.',
+      groupByCategory: true,
+      categories: FAQ_CATEGORIES,
+      items: FAQ_ITEMS,
+    },
   },
 }
 

@@ -1,26 +1,37 @@
 import { useId, useState } from 'react'
 import { ArrowRight, CircleAlert, CircleCheck } from 'lucide-react'
 import { isValidEmail } from '../../lib/validation.js'
+import { storefrontApi } from '../../lib/api.js'
 
-/** Demo newsletter sign-up — validates locally, nothing is sent anywhere. */
+/** Newsletter sign-up: checked here, then saved to the store's newsletter list by the API. */
 export default function NewsletterForm({ variant = 'inline', buttonLabel }) {
   const [email, setEmail] = useState('')
-  const [status, setStatus] = useState('idle') // idle | error | success
+  const [status, setStatus] = useState('idle') // idle | sending | error | success
   const [message, setMessage] = useState('')
   const id = useId()
 
-  const onSubmit = (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault()
+    if (status === 'sending') return
     if (!email.trim()) {
       setStatus('error')
       setMessage('Please enter your email address.')
-    } else if (!isValidEmail(email)) {
+      return
+    }
+    if (!isValidEmail(email)) {
       setStatus('error')
       setMessage('Please enter a valid email address, e.g. name@example.com.')
-    } else {
+      return
+    }
+    setStatus('sending')
+    try {
+      await storefrontApi.subscribe(email.trim())
       setStatus('success')
-      setMessage(`Thank you — ${email.trim()} is on the list. (Demo: no email is actually sent.)`)
+      setMessage(`Thank you — ${email.trim()} is on the list.`)
       setEmail('')
+    } catch (error) {
+      setStatus('error')
+      setMessage(error.message)
     }
   }
 
@@ -44,14 +55,14 @@ export default function NewsletterForm({ variant = 'inline', buttonLabel }) {
             if (status !== 'idle') setStatus('idle')
           }}
         />
-        <button type="submit" className={buttonLabel ? 'btn' : 'newsletter__submit'} aria-label={buttonLabel ? undefined : 'Subscribe'}>
+        <button type="submit" className={buttonLabel ? 'btn' : 'newsletter__submit'} aria-label={buttonLabel ? undefined : 'Subscribe'} disabled={status === 'sending'} aria-busy={status === 'sending' || undefined}>
           {buttonLabel ?? <ArrowRight size={16} />}
         </button>
       </div>
       <p id={`${id}-msg`} className={`newsletter__msg is-${status}`} aria-live="polite">
         {status === 'error' && <CircleAlert size={14} aria-hidden="true" />}
         {status === 'success' && <CircleCheck size={14} aria-hidden="true" />}
-        {status !== 'idle' && message}
+        {(status === 'error' || status === 'success') && message}
       </p>
     </form>
   )

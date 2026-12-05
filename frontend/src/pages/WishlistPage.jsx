@@ -32,7 +32,7 @@ export default function WishlistPage() {
           {items.map((p) => (
             <li key={p.id} className="wish-card">
               <Link to={`/products/${p.slug}`} className="wish-card__media" tabIndex={-1} aria-hidden="true">
-                <Img name={p.images[0]} alt="" ratio="1 / 1" sizes="(max-width: 600px) 50vw, 25vw" />
+                <Img name={p.images[0]} alt="" ratio="1 / 1" sizes="(max-width: 700px) 50vw, (max-width: 1000px) 33vw, (max-width: 1280px) 25vw, 320px" />
               </Link>
               <button
                 type="button"

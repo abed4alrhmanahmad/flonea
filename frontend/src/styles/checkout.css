@@ -32,7 +32,7 @@
 .ship-option__text { display: flex; flex-direction: column; }
 .ship-option__text strong { font-weight: 500; color: var(--text); }
 
-.error-summary { padding: var(--space-4); margin-bottom: var(--space-6); border: 1px solid var(--danger); border-left-width: 4px; background: var(--danger-bg); border-radius: var(--radius); color: var(--danger); font-size: var(--fs-sm); }
+.error-summary { animation: rise-in var(--t) var(--ease); padding: var(--space-4); margin-bottom: var(--space-6); border: 1px solid var(--danger); border-left-width: 4px; background: var(--danger-bg); border-radius: var(--radius); color: var(--danger); font-size: var(--fs-sm); }
 .error-summary:focus { outline: 2px solid var(--danger); outline-offset: 2px; }
 .error-summary p { display: flex; gap: var(--space-2); align-items: center; font-weight: 500; margin-bottom: var(--space-2); }
 .error-summary ul { margin: 0; padding-left: 1.4rem; }
@@ -51,7 +51,7 @@
 .review-box .text-btn { display: inline-flex; gap: 0.3rem; align-items: center; }
 
 .confirmation { max-width: 680px; text-align: center; padding-block: var(--space-8) var(--space-9); }
-.confirmation__icon { display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--forest-50); color: var(--forest); margin-bottom: var(--space-4); }
+.confirmation__icon { animation: rise-in var(--t-slow) var(--ease) both; display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--forest-50); color: var(--forest); margin-bottom: var(--space-4); }
 .confirmation h1 { margin: var(--space-2) 0 var(--space-4); }
 .confirmation__lead { color: var(--text-body); }
 .confirmation__card { margin: var(--space-6) 0; text-align: left; background: var(--white); border: 1px solid var(--taupe-300); border-radius: var(--radius-md); padding: var(--space-5); }

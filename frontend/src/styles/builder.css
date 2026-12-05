@@ -28,7 +28,7 @@
 .step__value { font-family: var(--font-sans); font-size: var(--fs-sm); color: var(--text-muted); font-weight: 400; }
 
 /* One set component (Pillows & Pillowcases or Duvet Cover) — chosen or still empty. */
-.set-slot { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: var(--space-4); align-items: start; padding: var(--space-4); background: var(--white); border: 1px solid var(--taupe-300); border-radius: var(--radius); transition: border-color var(--t-fast); }
+.set-slot { animation: rise-in var(--t) var(--ease); display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: var(--space-4); align-items: start; padding: var(--space-4); background: var(--white); border: 1px solid var(--taupe-300); border-radius: var(--radius); transition: border-color var(--t-fast); }
 .set-slot.is-checked { border-color: var(--forest); }
 .set-slot.has-error { border-color: var(--champagne); }
 .set-slot--empty { grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-style: dashed; background: transparent; }

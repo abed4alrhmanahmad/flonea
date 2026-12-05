@@ -22,13 +22,23 @@ const TABS = [
 ]
 const SECTION_NAMES = { announcement: 'announcement bar', home: 'homepage', navigation: 'navigation', footer: 'footer', about: 'About page' }
 
+/**
+ * The About page's FAQ is stored inside the About content but managed on its own page (Admin → FAQ).
+ * This form never holds it, so the two pages can't overwrite each other's work: the FAQ is taken from
+ * the live store at the moment of saving (see `payloadFor`).
+ */
+const withoutFaq = (content) => {
+  const { faq: _faq, ...about } = content.about
+  return { ...content, about }
+}
+
 export default function ContentPage() {
   const { data, catalog } = useStore()
   const { notify } = useToast()
   const confirm = useConfirm()
   const [tab, setTab] = useState('announcement')
-  const [saved, setSaved] = useState(() => deepClone(data.content))
-  const [draft, setDraft] = useState(() => deepClone(data.content))
+  const [saved, setSaved] = useState(() => deepClone(withoutFaq(data.content)))
+  const [draft, setDraft] = useState(() => deepClone(withoutFaq(data.content)))
   // Featured / New / Best Seller membership is a product flag; changes wait here until Save.
   const [flagEdits, setFlagEdits] = useState({})
   const [submitted, setSubmitted] = useState(false)
@@ -55,7 +65,9 @@ export default function ContentPage() {
   const setSection = (section) => (value) => setDraft((d) => ({ ...d, [section]: value }))
   const setHome = (key) => (value) => setDraft((d) => ({ ...d, home: { ...d.home, [key]: value } }))
 
-  const save = () => {
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    if (saving) return
     setSubmitted(true)
     if (Object.keys(errors).length) {
       notify({ tone: 'error', title: 'Please fix the highlighted fields', message: Object.values(errors)[0] })
@@ -63,11 +75,33 @@ export default function ContentPage() {
       if (firstBad) setTab(firstBad.id)
       return
     }
+    setSaving(true)
+    let failure = null
+    // Saved one by one; whatever succeeded stays saved if a later part fails.
     for (const [productId, flags] of Object.entries(flagEdits)) {
       const product = data.products.find((p) => p.id === productId)
-      if (product) patchProduct(productId, flags, `Updated homepage groups for “${product.name}” (${Object.entries(flags).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')}).`)
+      if (!product) continue
+      const result = await patchProduct(productId, flags, `Updated homepage groups for “${product.name}” (${Object.entries(flags).map(([k, v]) => `${k} ${v ? 'on' : 'off'}`).join(', ')}).`)
+      if (!result.ok) {
+        failure = result.error
+        break
+      }
+      setFlagEdits((f) => Object.fromEntries(Object.entries(f).filter(([id]) => id !== productId)))
     }
-    for (const section of dirtySections) updateContent(section, draft[section], `Updated ${SECTION_NAMES[section]} content.`)
+    // The About section is sent with the FAQ as it stands in the store right now (Admin → FAQ owns it).
+    const payloadFor = (section) => (section === 'about' ? { ...draft.about, faq: data.content.about.faq } : draft[section])
+    if (!failure) {
+      for (const section of dirtySections) {
+        const result = await updateContent(section, payloadFor(section), `Updated ${SECTION_NAMES[section]} content.`)
+        if (!result.ok) {
+          failure = result.error
+          break
+        }
+        setSaved((s) => ({ ...s, [section]: deepClone(draft[section]) }))
+      }
+    }
+    setSaving(false)
+    if (failure) return notify({ tone: 'error', title: 'Some content wasn’t saved', message: failure })
     setSaved(deepClone(draft))
     setFlagEdits({})
     setSubmitted(false)
@@ -147,8 +181,8 @@ export default function ContentPage() {
               Discard
             </button>
           )}
-          <button type="button" className="btn btn--sm" onClick={save} disabled={!dirty}>
-            <Save size={15} aria-hidden="true" /> Save content
+          <button type="button" className="btn btn--sm" onClick={save} disabled={!dirty || saving}>
+            <Save size={15} aria-hidden="true" /> {saving ? 'Saving…' : 'Save content'}
           </button>
         </div>
       </div>

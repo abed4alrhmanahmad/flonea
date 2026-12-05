@@ -6,12 +6,13 @@ import { formatPrice } from '../../lib/format.js'
 import { isHttpsUrl } from '../../lib/links.js'
 import { isValidEmail, isValidPhone } from '../../lib/validation.js'
 import { useStore } from '../../store/hooks.js'
-import { clearActivity, exportStoreData, removeSampleOrders, resetToDefaults, updateContent, updateSettings } from '../../store/store.js'
+import { clearActivity, exportStoreData, resetToDefaults, updateContent, updateSettings } from '../../store/store.js'
 import { DEFAULT_SETTINGS } from '../../store/seed.js'
 import { makeId } from '../../store/schema.js'
 import { useToast } from '../../context/ToastContext.jsx'
 import { useConfirm } from '../components/ConfirmContext.jsx'
 import { useUnsavedChanges } from '../components/UnsavedChangesContext.jsx'
+import ImagePicker from '../components/ImagePicker.jsx'
 import { Card, DemoNote, ErrorSummary, NumberField, PageHeader, SelectField, TextField, Toggle } from '../components/ui.jsx'
 import { deepClone, isEqualJson, removeAt, replaceAt } from '../lib/listUtils.js'
 
@@ -67,13 +68,14 @@ const VISIBILITY = [
 ]
 
 export default function SettingsPage() {
-  const { data, orders, activity, lastSave } = useStore()
+  const { data, activity, lastSave } = useStore()
   const { notify } = useToast()
   const confirm = useConfirm()
   const [saved, setSaved] = useState(() => deepClone(data.settings))
   const [draft, setDraft] = useState(() => deepClone(data.settings))
   const [countriesText, setCountriesText] = useState(() => data.settings.checkout.countries.join('\n'))
   const [submitted, setSubmitted] = useState(false)
+  const [saving, setSaving] = useState(false)
   const dirty = !isEqualJson(draft, saved)
   useUnsavedChanges(dirty)
   const errors = validateSettings(draft)
@@ -83,32 +85,40 @@ export default function SettingsPage() {
   const methods = draft.shipping.methods
   const setMethods = (next) => setIn('shipping', { methods: next })
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return
     setSubmitted(true)
     if (Object.keys(errors).length) {
       notify({ tone: 'error', title: 'Please fix the highlighted settings', message: Object.values(errors)[0] })
       return
     }
     const next = normalize(draft)
-    const result = updateSettings(next)
+    setSaving(true)
+    const result = await updateSettings(next)
+    setSaving(false)
+    if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t save the settings', message: result.error })
     setSaved(deepClone(next))
     setDraft(deepClone(next))
     setSubmitted(false)
-    notify({ title: 'Settings saved', message: result.persisted ? 'The storefront uses them now.' : 'Browser storage is unavailable — settings last until you reload.' })
+    notify({ title: 'Settings saved', message: 'The storefront uses them now.' })
   }
 
   const restoreDefaults = async () => {
     if (!(await confirm({ title: 'Restore default settings?', message: 'Store name, contact details, social links, currency, shipping, low-stock threshold and checkout settings go back to their defaults. Products and content are not affected.', confirmLabel: 'Restore defaults', tone: 'danger' }))) return
-    resetToDefaults('settings')
+    setSaving(true)
+    const result = await resetToDefaults('settings')
+    setSaving(false)
+    if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t restore the defaults', message: result.error })
     setSaved(deepClone(DEFAULT_SETTINGS))
     setDraft(deepClone(DEFAULT_SETTINGS))
     setCountriesText(DEFAULT_SETTINGS.checkout.countries.join('\n'))
     notify({ tone: 'info', title: 'Default settings restored' })
   }
 
-  const toggleVisibility = (item, on) => {
+  const toggleVisibility = async (item, on) => {
     const [section, value] = item.set(data.content, on)
-    updateContent(section, value, `${on ? 'Showed' : 'Hid'} ${item.label} on the storefront.`)
+    const result = await updateContent(section, value, `${on ? 'Showed' : 'Hid'} ${item.label} on the storefront.`)
+    if (!result.ok) return notify({ tone: 'error', title: `Couldn’t ${on ? 'show' : 'hide'} ${item.label}`, message: result.error })
     notify({ tone: on ? 'success' : 'info', title: `${item.label} ${on ? 'shown' : 'hidden'}`, message: 'Applied to the storefront.' })
   }
 
@@ -120,32 +130,19 @@ export default function SettingsPage() {
     a.download = `flonea-store-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    notify({ title: 'Exported store data', message: 'A JSON file with the catalog, content, settings and demo orders was downloaded.' })
+    notify({ title: 'Exported store data', message: 'A JSON file with the catalog, content, settings and orders was downloaded.' })
   }
-
-  const reset = async (part, title, message) => {
-    if (!(await confirm({ title, message, confirmLabel: 'Reset', tone: 'danger' }))) return
-    resetToDefaults(part)
-    if (part === 'all' || part === 'settings') {
-      setSaved(deepClone(DEFAULT_SETTINGS))
-      setDraft(deepClone(DEFAULT_SETTINGS))
-      setCountriesText(DEFAULT_SETTINGS.checkout.countries.join('\n'))
-    }
-    notify({ tone: 'info', title: 'Reset complete', message: 'Customers’ carts and wishlists in this browser were kept.' })
-  }
-
-  const sampleCount = orders.filter((o) => o.sample).length
 
   return (
     <>
-      <PageHeader title="Settings" description="Store-wide settings used by the storefront, cart and demo checkout." />
+      <PageHeader title="Settings" description="Store-wide settings used by the storefront, cart and checkout." />
       {submitted && <ErrorSummary errors={errors} />}
 
       <div className="adm-grid adm-grid--2">
         <Card title="Store identity">
           <div className="adm-stack">
             <TextField label="Store name" value={draft.storeName} onChange={(storeName) => set({ storeName })} error={shown.storeName} required hint="Used in page titles, the footer and logo labels." />
-            <TextField label="Logo URL" value={draft.logoUrl} onChange={(logoUrl) => set({ logoUrl })} error={shown.logoUrl} placeholder="Leave empty to use the FLONEA logo" hint="An https:// image or a /site/path image. The logo image itself is not uploaded." />
+            <ImagePicker label="Logo" value={draft.logoUrl} onChange={(logoUrl) => set({ logoUrl })} error={shown.logoUrl} allowEmpty hint="Upload a logo or use an image URL. Leave empty to use the FLONEA logo." />
             {draft.logoUrl && isImageUrl(draft.logoUrl) && <img src={draft.logoUrl} alt="Logo preview" style={{ maxHeight: 56, maxWidth: 220, objectFit: 'contain' }} />}
           </div>
         </Card>
@@ -174,7 +171,7 @@ export default function SettingsPage() {
         </Card>
       </div>
 
-      <Card title="Shipping (demo)" description="Delivery methods and prices offered at the demo checkout. No real shipping integration is used.">
+      <Card title="Shipping" description="Delivery methods and prices offered at checkout. Delivery itself is arranged by the store (no carrier integration).">
         <div className="adm-stack">
           <div className="adm-form-grid">
             <NumberField label="Free-shipping threshold" min="0" step="1" value={draft.shipping.freeThreshold} onChange={(freeThreshold) => setIn('shipping', { freeThreshold })} error={shown.freeThreshold} hint="Methods marked “free over threshold” cost nothing at or above this order value." />
@@ -243,7 +240,7 @@ export default function SettingsPage() {
           <NumberField label="Low-stock threshold" min="0" step="1" value={draft.inventory.lowStockThreshold} onChange={(lowStockThreshold) => set({ inventory: { lowStockThreshold } })} error={shown.lowStockThreshold} hint="At or below this, product pages say “Only N left” and the Admin flags the variant as low." />
         </Card>
 
-        <Card title="Checkout (demo)" description="The demo checkout never takes payment.">
+        <Card title="Checkout" description="Guest checkout. Payment is Cash on Delivery — nothing is charged online.">
           <div className="adm-stack">
             <SelectField label="Default country" value={draft.checkout.defaultCountry} onChange={(defaultCountry) => setIn('checkout', { defaultCountry })} options={draft.checkout.countries.map((c) => ({ value: c, label: c }))} error={shown.defaultCountry} />
             <TextField
@@ -265,10 +262,10 @@ export default function SettingsPage() {
       <div className="adm-savebar">
         <span className={`adm-savebar__status ${dirty ? 'is-dirty' : ''}`} role="status">
           {dirty ? <CircleAlert size={15} aria-hidden="true" /> : <CircleCheck size={15} aria-hidden="true" />}
-          {dirty ? 'Unsaved settings' : lastSave.ok ? 'All settings saved' : 'Last change couldn’t be written to browser storage'}
+          {dirty ? 'Unsaved settings' : lastSave.ok ? 'All settings saved' : 'The last change couldn’t be saved'}
         </span>
         <div className="adm-savebar__actions">
-          <button type="button" className="btn btn--light btn--sm" onClick={restoreDefaults}>
+          <button type="button" className="btn btn--light btn--sm" onClick={restoreDefaults} disabled={saving}>
             <RotateCcw size={14} aria-hidden="true" /> Restore defaults
           </button>
           {dirty && (
@@ -284,8 +281,8 @@ export default function SettingsPage() {
               Discard
             </button>
           )}
-          <button type="button" className="btn btn--sm" onClick={save} disabled={!dirty}>
-            <Save size={15} aria-hidden="true" /> Save settings
+          <button type="button" className="btn btn--sm" onClick={save} disabled={!dirty || saving}>
+            <Save size={15} aria-hidden="true" /> {saving ? 'Saving…' : 'Save settings'}
           </button>
         </div>
       </div>
@@ -298,37 +295,24 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      <Card title="Data & reset" description="Everything you change is stored in this browser only (localStorage). It is not shared with other devices or visitors, and clearing site data removes it.">
+      <Card title="Data" description="The catalog, content, settings and orders are stored in the store’s database and shared by every admin.">
         <div className="adm-stack">
           <div className="adm-inline">
             <button type="button" className="btn btn--light btn--sm" onClick={exportJson}>
               <Download size={14} aria-hidden="true" /> Export store data (JSON)
             </button>
-            <span className="adm-field__hint">For backups, or as a starting point for importing into a real backend later.</span>
+            <span className="adm-field__hint">A snapshot of the catalog, content, settings and orders, for your own records.</span>
           </div>
           <hr className="adm-sep" style={{ margin: 0 }} />
           <div className="adm-inline">
-            <button type="button" className="btn btn--light btn--sm" onClick={() => reset('catalog', 'Reset the catalog?', 'All products, variants, stock, collections and Build a Set settings go back to the original catalog. Content and settings are kept.')}>
-              Reset catalog
-            </button>
-            <button type="button" className="btn btn--light btn--sm" onClick={() => reset('content', 'Reset all content?', 'Homepage, navigation, footer and About page content go back to the original copy.')}>
-              Reset content
-            </button>
-            <button type="button" className="btn btn--danger btn--sm" onClick={() => reset('all', 'Reset everything to factory defaults?', 'Catalog, collections, content, settings and Build a Set settings are all restored. Demo orders, activity history and customers’ carts and wishlists are kept.')}>
-              Reset everything
-            </button>
-          </div>
-          <div className="adm-inline">
-            <button type="button" className="btn btn--light btn--sm" disabled={!sampleCount} onClick={() => removeSampleOrders() && notify({ tone: 'info', title: 'Sample orders removed' })}>
-              Remove sample orders ({sampleCount})
-            </button>
             <button
               type="button"
               className="btn btn--light btn--sm"
               disabled={!activity.length}
               onClick={async () => {
-                if (await confirm({ title: 'Clear the activity history?', message: 'The local list of admin changes is deleted. Your data is not changed.', confirmLabel: 'Clear history', tone: 'danger' })) {
-                  clearActivity()
+                if (await confirm({ title: 'Clear the activity history?', message: 'The history of admin changes is deleted for every admin. Your data is not changed.', confirmLabel: 'Clear history', tone: 'danger' })) {
+                  const result = await clearActivity()
+                  if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t clear the history', message: result.error })
                   notify({ tone: 'info', title: 'Activity history cleared' })
                 }
               }}

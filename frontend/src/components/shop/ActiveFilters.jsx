@@ -1,13 +1,13 @@
 import { X } from 'lucide-react'
-import { CATEGORIES, PRICE_RANGES } from '../../data/catalog.js'
+import { PRICE_RANGES } from '../../data/catalog.js'
 import { FILTER_KEYS } from '../../lib/filters.js'
 import { formatPriceBucket } from '../../lib/format.js'
 import { useCatalog } from '../../store/hooks.js'
 
 export default function ActiveFilters({ filters, query, onRemove, onClearQuery, onClearAll }) {
-  const { optionIndex } = useCatalog()
+  const { optionIndex, categoriesById } = useCatalog()
   const labels = {
-    category: (id) => CATEGORIES.find((c) => c.id === id)?.name,
+    category: (id) => categoriesById[id]?.name ?? id,
     size: (id) => optionIndex.size[id]?.name,
     material: (id) => optionIndex.material[id]?.short || optionIndex.material[id]?.name,
     color: (id) => optionIndex.color[id]?.name,

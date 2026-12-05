@@ -48,13 +48,14 @@ export const removeLine = (lines, lineId) => lines.filter((l) => getLineId(l) !=
 const isSelection = (s) => Boolean(s) && typeof s === 'object' && ['material', 'color', 'size'].every((d) => typeof s[d] === 'string' && s[d])
 const isQuantity = (q) => Number.isInteger(q) && q >= 1
 
-/** Structurally valid and referring to products that exist (in any status). */
-function isKnownLine(raw) {
+/** Structurally valid line; with `known`, its products must also exist (in any status). */
+function isValidLine(raw, known = true) {
+  const exists = (id) => typeof id === 'string' && id && (!known || Boolean(getAnyProductById(id)))
   if (raw.type === 'custom-set') {
     const draft = draftFromComponents(raw.components)
-    return Boolean(draft) && Object.values(draft).every((c) => c && isSelection(c.selection) && isQuantity(c.quantity) && getAnyProductById(c.productId))
+    return Boolean(draft) && Object.values(draft).every((c) => c && isSelection(c.selection) && isQuantity(c.quantity) && exists(c.productId))
   }
-  return (raw.type === 'product' || raw.type === 'set') && isSelection(raw.selection) && Boolean(getAnyProductById(raw.productId))
+  return (raw.type === 'product' || raw.type === 'set') && isSelection(raw.selection) && exists(raw.productId)
 }
 
 /**
@@ -62,14 +63,24 @@ function isKnownLine(raw) {
  * exist, merges duplicates and clamps quantities. Lines that are valid but can't be bought right now
  * (product switched to draft, option withdrawn, sold out) are kept as they are, so they come back
  * if the Admin restores the item; the cart shows them separately as unavailable.
+ *
+ * `keepUnknown`: while the live catalog is still loading, lines for products the placeholder catalog
+ * doesn't know (e.g. added by the Admin recently) are kept instead of dropped.
  */
-export function sanitizeCart(stored) {
+export function sanitizeCart(stored, { keepUnknown = false } = {}) {
   if (!Array.isArray(stored)) return []
   let lines = []
   for (const raw of stored) {
     if (!raw || typeof raw !== 'object') continue
     const quantity = Math.floor(Number(raw.quantity))
-    if (!Number.isFinite(quantity) || quantity < 1 || !isKnownLine(raw)) continue
+    if (!Number.isFinite(quantity) || quantity < 1) continue
+    if (!isValidLine(raw)) {
+      if (keepUnknown && isValidLine(raw, false)) {
+        const kept = strip({ ...raw, quantity: Math.min(quantity, MAX_LINE_QUANTITY) })
+        if (!lines.some((l) => getLineId(l) === getLineId(kept))) lines = [...lines, kept]
+      }
+      continue
+    }
     const result = addLineToCart(lines, { ...raw, quantity })
     if (!result.error) {
       lines = result.lines

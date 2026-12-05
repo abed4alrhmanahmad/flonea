@@ -41,7 +41,7 @@ export default function CartSummary({ totals, shippingLabel = 'Shipping', shippi
       </div>
       {children}
       <p className="summary__secure">
-        <Lock size={12} aria-hidden="true" /> Demo checkout — no payment is taken.
+        <Lock size={12} aria-hidden="true" /> Secure checkout — nothing is charged online.
       </p>
     </section>
   )

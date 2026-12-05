@@ -9,7 +9,8 @@
  * Pillows & Pillowcases collection is never split into a separate pillow and pillowcase, and no
  * extra pillowcase product is added to represent it.
  *
- * Fixed here: role ids, labels and which categories fill each role. Editable in Admin → Build a Set:
+ * Fixed here: role ids and labels. Which categories fill each role comes from Store Attributes (a
+ * category's Build a Set step). Editable in Admin → Build a Set:
  * each role's hint and the pillow quantity limit (read live from the store), plus which products
  * are eligible (`setEligible` on each product).
  */
@@ -17,13 +18,24 @@ import { getStoreData } from '../store/store.js'
 
 const roleSettings = (id) => getStoreData().setBuilder.roles[id]
 
+/**
+ * Categories that fill a role: every category whose Build a Set step (categories.set_role in the
+ * database, the same rule checkout enforces) is this role.
+ */
+const roleCategories = (id, fallback) => {
+  const categories = getStoreData()?.attributes?.categories
+  return categories ? categories.filter((c) => c.setRole === id).map((c) => c.id) : fallback
+}
+
 export const SET_ROLES = [
   {
     id: 'pillow',
     label: 'Pillows & Pillowcases',
     unit: ['Pillow Product', 'Pillow Products'],
     collectionId: 'pillows',
-    categories: ['pillows', 'pillowcases'],
+    get categories() {
+      return roleCategories('pillow', ['pillows', 'pillowcases'])
+    },
     get maxQuantity() {
       return roleSettings('pillow').maxQuantity
     },
@@ -38,7 +50,9 @@ export const SET_ROLES = [
     label: 'Duvet Cover',
     unit: ['Duvet Cover', 'Duvet Covers'],
     collectionId: 'duvet-covers',
-    categories: ['duvet-covers'],
+    get categories() {
+      return roleCategories('duvet', ['duvet-covers'])
+    },
     get maxQuantity() {
       return roleSettings('duvet').maxQuantity // one duvet cover per bed
     },

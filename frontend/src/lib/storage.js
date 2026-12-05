@@ -2,8 +2,8 @@
  * Safe localStorage helpers — storage can be unavailable (private mode, blocked cookies, a full
  * quota) or contain corrupted data, so every access is guarded.
  *
- * localStorage is a LOCAL DEMO persistence layer: data lives only in this browser, is visible to
- * anyone using it, and is not shared with other devices or visitors. It is not a database.
+ * localStorage only keeps per-browser conveniences (cart, wishlist, set draft, the last catalog the
+ * API sent, the customer's session). The store's data itself lives in the database behind the API.
  */
 export function readStorage(key, fallback) {
   try {
@@ -36,13 +36,15 @@ export const STORAGE_KEYS = {
   cart: 'flonea.cart.v1',
   wishlist: 'flonea.wishlist.v1',
   setDraft: 'flonea.setDraft.v1',
-  lastOrder: 'flonea.demoOrder.v1',
-  /** Catalog, collections, content, settings and Build a Set settings edited in the Admin. */
-  store: 'flonea.store.v1',
-  /** Demo orders placed through the storefront checkout (plus clearly-flagged sample orders). */
-  orders: 'flonea.orders.v1',
-  /** Local admin activity history (not an audit log). */
-  activity: 'flonea.adminActivity.v1',
-  /** Demo admin session marker — never contains a password. */
-  adminSession: 'flonea.adminSession.v1',
+  /** The last public catalog received from the API, so returning visitors see it instantly. */
+  catalogCache: 'flonea.catalog.v1',
+  /** Customer account session (Supabase Auth tokens + profile) — never contains a password. */
+  customerSession: 'flonea.customerSession.v1',
+  /** Page to return to after signing in / confirming a new account (e.g. /checkout). */
+  authNext: 'flonea.authNext.v1',
+  /** Admin session (Supabase Auth tokens) — never contains a password. */
+  adminSession: 'flonea.adminSession.v2',
 }
+
+/** Keys of the former browser-only demo (local catalog edits, demo orders, demo login). Removed on load. */
+export const LEGACY_STORAGE_KEYS = ['flonea.store.v1', 'flonea.orders.v1', 'flonea.adminActivity.v1', 'flonea.demoOrder.v1', 'flonea.adminSession.v1', 'flonea.lastOrder.v1']

@@ -6,6 +6,7 @@ import { COLLECTIONS, COLORS, MATERIALS, SHIPPING, SIZES } from '../data/catalog
 import { DEFAULT_CONTENT } from '../data/content.js'
 import { SEED_PRODUCTS } from '../data/products.js'
 import { COUNTRIES } from '../lib/validation.js'
+import { presetAttributes } from '../lib/attributes.js'
 import { DEFAULT_LOW_STOCK_THRESHOLD, matchesRule, variantKey } from '../lib/variants.js'
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
@@ -125,7 +126,9 @@ export const DEFAULT_SETTINGS = {
   currency: { code: 'USD' },
   shipping: {
     freeThreshold: SHIPPING.freeThreshold,
-    methods: SHIPPING.methods.map((m) => ({ ...m, enabled: true })),
+    // Same as the database's factory configuration: Studio Pick-up exists but is switched off until the
+    // store really offers pick-up (supabase/migrations/…_seed_reference_data.sql).
+    methods: SHIPPING.methods.map((m) => ({ ...m, name: m.name.replace(' (demo)', ''), enabled: m.id !== 'pickup' })),
   },
   inventory: { lowStockThreshold: DEFAULT_LOW_STOCK_THRESHOLD },
   checkout: { defaultCountry: 'Lebanon', countries: [...COUNTRIES] },
@@ -142,6 +145,8 @@ export const DEFAULT_SET_BUILDER = {
 export function createSeedData() {
   const products = SEED_PRODUCTS.map(productFromSeed)
   return {
+    // Store Attributes as the database was seeded with them (bundled first paint; the API replaces them).
+    attributes: presetAttributes(),
     products,
     collections: seedCollections(SEED_PRODUCTS),
     content: clone(DEFAULT_CONTENT),

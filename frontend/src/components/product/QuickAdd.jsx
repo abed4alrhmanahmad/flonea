@@ -64,7 +64,7 @@ function QuickAddBody({ product, color, setMode, onDone }) {
 
   return (
     <div className="quick-add__grid">
-      <Img name={getProductImageKeys(product, selection.color)[0]} ratio="1 / 1" sizes="(max-width: 700px) 100vw, 320px" className="quick-add__img" />
+      <Img name={getProductImageKeys(product, selection.color)[0]} ratio="1 / 1" sizes="(max-width: 700px) 100vw, 360px" className="quick-add__img" />
       <div className="quick-add__info">
         <p className="eyebrow">{setRole ? `Your set · ${setRole.label}` : product.categoryName}</p>
         <PriceTag price={variant?.price} compareAt={variant?.compareAtPrice} size="lg" />

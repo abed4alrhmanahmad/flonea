@@ -51,7 +51,7 @@ export default function ProductGallery({ images, productName, alts = {} }) {
           name={images[index]}
           alt={alts[images[index]] || [productName, getImage(images[index]).alt].filter(Boolean).join(' — ')}
           ratio="1 / 1"
-          sizes="(max-width: 900px) 100vw, 55vw"
+          sizes="(max-width: 900px) 100vw, (max-width: 1280px) 45vw, 600px"
           priority
           className="gallery__image"
         />

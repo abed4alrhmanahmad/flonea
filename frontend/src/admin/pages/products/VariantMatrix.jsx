@@ -268,8 +268,8 @@ export default function VariantMatrix({ draft, onChange, combos, errors, thresho
         )}
         {rows.length === 0 && combos.length > 0 && <p className="muted">No combinations match these filters.</p>}
         <p className="adm-field__hint">
-          Price: leave empty to use the size price plus the material surcharge (shown faded). Stock: leave empty to use the default stock. Stock is never deducted automatically by carts or demo
-          orders.
+          Price: leave empty to use the size price plus the material surcharge (shown faded). Stock: leave empty to use the default stock. Placing an order reserves stock and cancelling it
+          returns it.
         </p>
       </div>
     </div>

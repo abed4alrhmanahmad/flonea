@@ -44,3 +44,16 @@ export const COUNTRIES = [
   'United States',
   'Canada',
 ]
+
+/** Same rule as the API: 8–72 characters with at least one letter and one number. Returns a message or ''. */
+export function passwordProblem(value) {
+  const p = String(value ?? '')
+  if (!p) return 'Please enter a password.'
+  if (p.length < 8) return 'Use at least 8 characters.'
+  if (p.length > 72) return 'Use at most 72 characters.'
+  if (!/[A-Za-z]/.test(p) || !/\d/.test(p)) return 'Use at least one letter and one number.'
+  return ''
+}
+
+/** Field → message map from an API validation error (400 with `fields`). */
+export const apiFieldErrors = (error) => Object.fromEntries((error?.details?.fields ?? []).map((f) => [f.path.split('.').pop(), f.message]))

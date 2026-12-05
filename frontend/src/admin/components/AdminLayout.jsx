@@ -11,30 +11,36 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircleQuestionMark,
   Package,
   PanelsTopLeft,
   ReceiptText,
   Settings,
+  Tags,
   TriangleAlert,
 } from 'lucide-react'
 import Drawer from '../../components/ui/Drawer.jsx'
 import { LogoImage } from '../../components/layout/Logo.jsx'
+import { LOGO_SIZES } from '../../components/layout/logoSizes.js'
 import { PageLoader } from '../../components/ui/EmptyState.jsx'
 import { useAdminAuth } from '../auth/AdminAuthContext.jsx'
 import { ConfirmProvider } from './ConfirmContext.jsx'
 import { UnsavedChangesProvider, useUnsavedChangesGuard } from './UnsavedChangesContext.jsx'
 import { useStore } from '../../store/hooks.js'
+import { loadAdminData } from '../../store/store.js'
 import { useToast } from '../../context/ToastContext.jsx'
 import '../admin.css'
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/admin/products', label: 'Products', icon: Package },
+  { to: '/admin/attributes', label: 'Store Attributes', icon: Tags },
   { to: '/admin/collections', label: 'Collections', icon: FolderOpen },
   { to: '/admin/inventory', label: 'Inventory', icon: Boxes },
   { to: '/admin/orders', label: 'Orders', icon: ReceiptText },
   { to: '/admin/build-a-set', label: 'Build a Set', icon: Layers },
   { to: '/admin/content', label: 'Content', icon: PanelsTopLeft },
+  { to: '/admin/faq', label: 'FAQ', icon: MessageCircleQuestionMark },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
   { to: '/admin/activity', label: 'Activity', icon: History },
 ]
@@ -93,9 +99,6 @@ function SidebarFooter() {
       <a href="/" target="_blank" rel="noopener noreferrer" className="adm-sidebar__store">
         <ExternalLink size={15} aria-hidden="true" /> View storefront
       </a>
-      <p className="adm-sidebar__demo">
-        <TriangleAlert size={13} aria-hidden="true" /> Demo mode — changes are saved only in this browser.
-      </p>
     </div>
   )
 }
@@ -132,7 +135,7 @@ function AccountMenu() {
     setOpen(false)
     if (!(await confirmLeave())) return
     signOut()
-    notify({ tone: 'info', title: 'Signed out', message: 'Your demo session has ended.' })
+    notify({ tone: 'info', title: 'Signed out', message: 'Your admin session has ended.' })
     navigate('/admin/login', { replace: true })
   }
 
@@ -150,7 +153,7 @@ function AccountMenu() {
           <div className="adm-account__who">
             <strong>{session?.name}</strong>
             <span>{session?.email}</span>
-            <span className="adm-account__tag">{session?.remember ? 'Demo session · remembered for 7 days' : 'Demo session · ends with this tab'}</span>
+            <span className="adm-account__tag">{session?.remember ? 'Signed in · remembered on this device' : 'Signed in · ends when you close this tab'}</span>
           </div>
           <a role="menuitem" href="/" target="_blank" rel="noopener noreferrer" className="adm-account__item" onClick={() => setOpen(false)}>
             <ExternalLink size={15} aria-hidden="true" /> View storefront
@@ -195,11 +198,10 @@ function Topbar({ onMenu }) {
       </div>
       <div className="adm-topbar__right">
         {!lastSave.ok && (
-          <span className="adm-status adm-status--bad" role="status">
-            <TriangleAlert size={12} aria-hidden="true" /> Not saved to browser storage
+          <span className="adm-status adm-status--bad" role="status" title={lastSave.error}>
+            <TriangleAlert size={12} aria-hidden="true" /> Last change not saved
           </span>
         )}
-        <span className="adm-demo-pill">Demo</span>
         <AccountMenu />
       </div>
     </header>
@@ -211,7 +213,14 @@ function Shell() {
   const guard = useGuardedNavigate()
   const { pathname } = useLocation()
   const { title } = routeMeta(pathname)
-  const { loadIssues } = useStore()
+  const { loadIssues, status } = useStore()
+  const { signOut } = useAdminAuth()
+
+  // Live Admin data (all products incl. drafts, orders, activity) is loaded once signed in.
+  useEffect(() => {
+    loadAdminData()
+  }, [])
+  const loaded = status.source === 'admin'
 
   // Close the mobile menu after navigating.
   const [lastPath, setLastPath] = useState(pathname)
@@ -236,7 +245,7 @@ function Shell() {
       <aside className="adm-sidebar" aria-label="Admin sidebar">
         <Link to="/admin" className="adm-sidebar__brand" aria-label="FLONEA Admin — dashboard" onClick={guard('/admin')}>
           <span className="logo adm-sidebar__logo">
-            <LogoImage alt="" priority />
+            <LogoImage alt="" priority sizes={LOGO_SIZES.admin} />
           </span>
           <span className="adm-sidebar__label">Admin</span>
         </Link>
@@ -252,7 +261,7 @@ function Shell() {
         className="adm-mobile-nav"
         brand={
           <span className="logo adm-sidebar__logo">
-            <LogoImage alt="FLONEA Admin" />
+            <LogoImage alt="FLONEA Admin" sizes={LOGO_SIZES.admin} />
           </span>
         }
       >
@@ -267,13 +276,30 @@ function Shell() {
             <div className="adm-note adm-note--warning adm-load-issues" role="status">
               <TriangleAlert size={15} aria-hidden="true" />
               <span>
-                <strong>Some saved data couldn’t be used and was replaced with defaults:</strong> {loadIssues.slice(0, 3).join(' ')}
+                <strong>Some data from the database couldn’t be used and was replaced with defaults:</strong> {loadIssues.slice(0, 3).join(' ')}
               </span>
             </div>
           )}
-          <Suspense fallback={<PageLoader />}>
-            <Outlet />
-          </Suspense>
+          {loaded ? (
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
+          ) : status.admin === 'error' ? (
+            <div className="adm-card adm-empty" role="alert">
+              <h1 className="adm-page-title">Couldn’t load the store data</h1>
+              <p className="muted">{status.adminError}</p>
+              <div className="adm-inline">
+                <button type="button" className="btn btn--sm" onClick={() => loadAdminData()}>
+                  Try again
+                </button>
+                <button type="button" className="btn btn--light btn--sm" onClick={signOut}>
+                  Sign out
+                </button>
+              </div>
+            </div>
+          ) : (
+            <PageLoader />
+          )}
         </main>
       </div>
     </div>

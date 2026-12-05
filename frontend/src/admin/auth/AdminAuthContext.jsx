@@ -1,30 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { STORAGE_KEYS } from '../../lib/storage.js'
-import { setActivityActor } from '../../store/store.js'
-import { demoAuthProvider } from './demoAuthProvider.js'
+import { clearAdminData } from '../../store/store.js'
+import { apiAuthProvider } from './apiAuthProvider.js'
 
 const AdminAuthContext = createContext(null)
 
 /**
- * Admin session state on top of an auth provider (the local demo provider by default).
- * Client-side only: it controls what this browser shows, it does not secure any data.
+ * Admin session state on top of an auth provider (Supabase Auth through the FLONEA API by default).
+ * The server verifies the session on every Admin request; this context only decides what to render.
  */
-export function AdminAuthProvider({ provider = demoAuthProvider, children }) {
+export function AdminAuthProvider({ provider = apiAuthProvider, children }) {
   const [session, setSession] = useState(() => provider.getSession())
 
-  useEffect(() => {
-    setActivityActor(session?.email)
-  }, [session])
+  // Sign-in / sign-out / expiry (also from another tab or a refused refresh) update the UI.
+  useEffect(() => provider.onChange?.(() => setSession(provider.getSession())), [provider])
 
-  // Signing out (or in) in another tab applies here too.
+  // When the session ends, admin-only data (drafts, orders, activity) leaves this page's memory.
   useEffect(() => {
-    const onStorage = (e) => {
-      if (e.key === null || e.key === STORAGE_KEYS.adminSession) setSession(provider.getSession())
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [provider])
+    if (!session) clearAdminData()
+  }, [session])
 
   const signIn = useCallback(
     async (credentials) => {
@@ -51,8 +45,8 @@ export function useAdminAuth() {
 }
 
 /**
- * Client-side route guard for the demo: without a demo session, admin URLs redirect to the login
- * page (remembering where the user was going). This is navigation only — not access control.
+ * Route guard: without a session, admin URLs redirect to the login page (remembering where the user was
+ * going). Navigation only — the API refuses every Admin request without a valid admin session.
  */
 export function RequireAdmin({ children }) {
   const { session } = useAdminAuth()

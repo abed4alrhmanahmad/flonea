@@ -4,8 +4,8 @@
  * units, so they are left out). Ready-made sets have no stock of their own: it is derived from the
  * products they contain.
  *
- * Stock is never deducted automatically — neither by carts nor by demo orders (the demo checkout
- * never did). Quantities only change when someone edits them here or in the product editor.
+ * Stock changes when an order is placed (reserved by the database) or cancelled (returned), and when
+ * someone edits it here or in the product editor. Carts never reserve stock.
  */
 import { listCombinations, optionLabel, variantSku } from '../../lib/variants.js'
 

@@ -32,8 +32,9 @@ export default function ActivityPage() {
   )
 
   const clear = async () => {
-    if (!(await confirm({ title: 'Clear the activity history?', message: 'The local list of changes is deleted. Your catalog, content and settings are not affected.', confirmLabel: 'Clear history', tone: 'danger' }))) return
-    clearActivity()
+    if (!(await confirm({ title: 'Clear the activity history?', message: 'The history of changes is deleted for every admin. Your catalog, content, settings and orders are not affected.', confirmLabel: 'Clear history', tone: 'danger' }))) return
+    const result = await clearActivity()
+    if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t clear the history', message: result.error })
     notify({ tone: 'info', title: 'Activity history cleared' })
   }
 
@@ -41,7 +42,7 @@ export default function ActivityPage() {
     <>
       <PageHeader
         title="Activity"
-        description="Changes made in this browser, newest first (last 200)."
+        description="Changes made in the Admin and orders placed at checkout, newest first (last 200)."
         actions={
           activity.length > 0 && (
             <button type="button" className="btn btn--light btn--sm" onClick={clear}>
@@ -50,7 +51,7 @@ export default function ActivityPage() {
           )
         }
       />
-      <DemoNote tone="warning">Local demo activity, stored in this browser. It can be edited or cleared by anyone using it, so it is not a secure audit log.</DemoNote>
+      <DemoNote>Each entry records which admin made the change. Admins can clear this history, so it is a working log rather than a tamper-proof audit trail.</DemoNote>
       <Card className="adm-card--flush">
         <div className="adm-card__head" style={{ marginBottom: 0 }}>
           <div className="adm-toolbar" style={{ width: '100%' }}>

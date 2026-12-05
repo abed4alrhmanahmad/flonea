@@ -4,8 +4,9 @@
  * Every image used on the site is referenced by a stable key (e.g. `duvetSage1`).
  * Files live in `public/images/<key>-sm.jpg` (700px wide) and `<key>-lg.jpg` (1600px wide)
  * and were downloaded from Unsplash (free licence) with `npm run images`.
- * The browser is served WebP copies (`<key>-sm.webp` 700px, `-md.webp` 1100px, `-lg.webp` 1600px),
- * generated from those JPGs by `npm run images:webp`; the JPG stays as the plain `src`.
+ * The browser is served WebP copies (`<key>-360.webp`, `-540.webp`, `-sm.webp` 700px, `-md.webp` 1100px,
+ * `-lg.webp` 1600px), generated from those JPGs by `npm run images:webp`; the JPG stays as the plain `src`.
+ * The browser picks the smallest copy that is sharp for the slot (`sizes`) and the screen's pixel density.
  *
  * To use real FLONEA product photography, replace the two files for a key with
  * new files of the same name and run `npm run images:webp` — or point `src` at a different location below.
@@ -74,17 +75,30 @@ export const isImageUrl = (ref) => typeof ref === 'string' && /^(https?:\/\/|\/(
 export const isImageRef = (ref) => Boolean(IMAGE_SOURCES[ref]) || isImageUrl(ref)
 
 /** Returns { src, srcSet, alt } for a key or URL. Falls back to the hero image if the key is unknown. */
+/** Widths of the optimized copies the API makes of uploaded images (backend uploadService VARIANT_WIDTHS). */
+export const UPLOAD_WIDTHS = [360, 540, 700, 1100, 1600]
+const UPLOADED = /^(.*\/storage\/v1\/object\/public\/site-images\/uploads\/\d{4}\/\d{2}\/[0-9a-f-]{36}\/)(\d+)w\.webp$/i
+
+/** srcset for an image uploaded in the Admin (its URL is the largest copy, `<width>w.webp`), else undefined. */
+export function uploadedSrcSet(url) {
+  const m = UPLOADED.exec(url)
+  if (!m) return undefined
+  const top = Number(m[2])
+  return [...UPLOAD_WIDTHS.filter((w) => w < top), top].map((w) => `${m[1]}${w}w.webp ${w}w`).join(', ')
+}
+
 export function getImage(key) {
   if (isImageUrl(key)) {
     const src = key.trim()
-    return { key: src, src, srcSet: undefined, alt: '' }
+    // Uploaded images come with optimized copies: phones and small slots get a smaller file.
+    return { key: src, src, srcSet: uploadedSrcSet(src), alt: '' }
   }
   const entry = IMAGE_SOURCES[key] ? key : 'hero'
   return {
     key: entry,
     src: `${BASE}/${entry}-lg.jpg`,
-    // WebP (every browser this build targets supports it); 1100w keeps phones from fetching the 1600w file.
-    srcSet: `${BASE}/${entry}-sm.webp 700w, ${BASE}/${entry}-md.webp 1100w, ${BASE}/${entry}-lg.webp 1600w`,
+    // WebP (every browser this build targets supports it). Keep in sync with heroSrcSet in index.html.
+    srcSet: `${BASE}/${entry}-360.webp 360w, ${BASE}/${entry}-540.webp 540w, ${BASE}/${entry}-sm.webp 700w, ${BASE}/${entry}-md.webp 1100w, ${BASE}/${entry}-lg.webp 1600w`,
     alt: IMAGE_SOURCES[entry].alt,
   }
 }

@@ -27,6 +27,15 @@
   color: var(--white);
 }
 .eyebrow--light { color: var(--white); text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35); }
+/* The words settle in after the photograph — only on the slide being shown. */
+.hero__slide.is-active .eyebrow,
+.hero__slide.is-active .hero__title,
+.hero__slide.is-active .hero__text,
+.hero__slide.is-active .hero__ctas { animation: rise-in var(--t) var(--ease) both; }
+.hero__slide.is-active .hero__title { animation-delay: 50ms; }
+.hero__slide.is-active .hero__text { animation-delay: 100ms; }
+.hero__slide.is-active .hero__ctas { animation-delay: 150ms; }
+
 .hero__title {
   font-size: var(--fs-hero);
   color: var(--white);
@@ -70,10 +79,10 @@
   border: 1px solid var(--beige-200);
   border-radius: var(--radius);
   overflow: hidden;
-  transition: box-shadow var(--t) var(--ease), border-color var(--t);
+  transition: box-shadow var(--t) var(--ease), border-color var(--t), transform var(--t) var(--ease);
 }
 .category-card .img-frame img { transition: transform 900ms var(--ease); }
-.category-card:hover { box-shadow: var(--shadow); border-color: var(--taupe-300); color: inherit; }
+.category-card:hover { box-shadow: var(--shadow); border-color: var(--taupe-300); color: inherit; transform: translate3d(0, -2px, 0); }
 .category-card:hover .img-frame img { transform: scale(1.04); }
 .category-card__body { display: block; padding: var(--space-4) var(--space-5); }
 .category-card__name { display: block; font-family: var(--font-serif); font-size: var(--fs-lg); color: var(--text); }
@@ -173,3 +182,8 @@
 .newsletter-band .newsletter__msg.is-success { color: var(--champagne-200); }
 .newsletter-band :focus-visible { outline-color: var(--white); }
 @media (max-width: 800px) { .newsletter-band__inner { grid-template-columns: 1fr; } }
+
+/* Homepage sections further down the page: the browser skips their layout and painting until they come
+   near the screen, so the first view is ready sooner. Nothing looks different; `auto` keeps each
+   section's real height once it has been shown. */
+.home-later { content-visibility: auto; contain-intrinsic-size: auto 640px; }

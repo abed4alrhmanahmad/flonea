@@ -1,18 +1,20 @@
 import { lazy } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { AdminAuthProvider, RequireAdmin } from './auth/AdminAuthContext.jsx'
-import { demoAuthProvider } from './auth/demoAuthProvider.js'
+import { apiAuthProvider } from './auth/apiAuthProvider.js'
 import AdminLayout from './components/AdminLayout.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'))
 const ProductsPage = lazy(() => import('./pages/products/ProductsPage.jsx'))
 const ProductEditorPage = lazy(() => import('./pages/products/ProductEditorPage.jsx'))
+const StoreAttributesPage = lazy(() => import('./pages/attributes/StoreAttributesPage.jsx'))
 const CollectionsPage = lazy(() => import('./pages/CollectionsPage.jsx'))
 const InventoryPage = lazy(() => import('./pages/InventoryPage.jsx'))
 const OrdersPage = lazy(() => import('./pages/OrdersPage.jsx'))
 const BuildASetPage = lazy(() => import('./pages/BuildASetPage.jsx'))
 const ContentPage = lazy(() => import('./pages/content/ContentPage.jsx'))
+const FaqPage = lazy(() => import('./pages/faq/FaqPage.jsx'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'))
 const ActivityPage = lazy(() => import('./pages/ActivityPage.jsx'))
 
@@ -29,12 +31,12 @@ function AdminNotFound() {
 }
 
 /**
- * Admin area (/admin/*). Swap `demoAuthProvider` for a real provider to connect authentication;
- * the route guard and every page stay the same.
+ * Admin area (/admin/*). Sign-in is Supabase Auth through the FLONEA API (apiAuthProvider); the API
+ * checks the admin session and the admin_users allow-list on every request.
  */
 export default function AdminApp() {
   return (
-    <AdminAuthProvider provider={demoAuthProvider}>
+    <AdminAuthProvider provider={apiAuthProvider}>
       <Routes>
         <Route path="login" element={<LoginPage />} />
         <Route
@@ -48,11 +50,13 @@ export default function AdminApp() {
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/new" element={<ProductEditorPage />} />
           <Route path="products/:productId" element={<ProductEditorPage />} />
+          <Route path="attributes" element={<StoreAttributesPage />} />
           <Route path="collections" element={<CollectionsPage />} />
           <Route path="inventory" element={<InventoryPage />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="build-a-set" element={<BuildASetPage />} />
           <Route path="content" element={<ContentPage />} />
+          <Route path="faq" element={<FaqPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="activity" element={<ActivityPage />} />
           <Route path="*" element={<AdminNotFound />} />

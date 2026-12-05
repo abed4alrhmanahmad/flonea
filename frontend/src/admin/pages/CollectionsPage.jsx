@@ -50,17 +50,20 @@ function CollectionEditor({ collection, isNew, onClose }) {
   const productsById = Object.fromEntries(data.products.map((p) => [p.id, p]))
   const available = data.products.filter((p) => !draft.productIds.includes(p.id) && (!query.trim() || p.name.toLowerCase().includes(query.trim().toLowerCase())))
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
+  const [saving, setSaving] = useState(false)
 
   const close = async () => {
     if (dirty && !(await confirm({ title: 'Discard changes to this collection?', message: 'Your edits haven’t been saved.', confirmLabel: 'Discard', tone: 'danger' }))) return
     onClose()
   }
 
-  const save = () => {
+  const save = async () => {
     setSubmitted(true)
-    if (Object.keys(errors).length) return
+    if (Object.keys(errors).length || saving) return
     const clean = { ...draft, title: draft.title.trim(), subtitle: draft.subtitle.trim() }
-    const result = saveCollection(clean, { isNew, previousId: initial.id })
+    setSaving(true)
+    const result = await saveCollection(clean, { isNew, previousId: initial.id })
+    setSaving(false)
     if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t save the collection', message: result.error })
     notify({ title: `${isNew ? 'Created' : 'Saved'} “${clean.title}”`, message: clean.enabled ? `Live at /collections/${clean.id}` : 'Disabled — hidden from customers.' })
     onClose()
@@ -74,7 +77,7 @@ function CollectionEditor({ collection, isNew, onClose }) {
       tone: 'danger',
     })
     if (!ok) return
-    const result = deleteCollection(initial.id)
+    const result = await deleteCollection(initial.id)
     if (!result.ok) return notify({ tone: 'error', title: 'Couldn’t delete', message: result.error })
     notify({ title: `Deleted “${initial.title}”` })
     onClose()
@@ -97,8 +100,8 @@ function CollectionEditor({ collection, isNew, onClose }) {
           <button type="button" className="btn btn--light btn--sm" onClick={close}>
             Cancel
           </button>
-          <button type="button" className="btn btn--sm" onClick={save}>
-            {isNew ? 'Create collection' : 'Save collection'}
+          <button type="button" className="btn btn--sm" onClick={save} disabled={saving}>
+            {saving ? 'Saving…' : isNew ? 'Create collection' : 'Save collection'}
           </button>
         </>
       }

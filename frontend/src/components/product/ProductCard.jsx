@@ -9,10 +9,21 @@ import { roleForProduct } from '../../lib/customSet.js'
 import { SET_MODE_PARAM, SET_MODE_VALUE } from '../../data/setBuilder.js'
 import { useShopActions } from '../../hooks/useShopActions.js'
 import { useQuickAdd } from './QuickAdd.jsx'
+import { useFirstViewDone } from '../../lib/firstView.js'
+
+/**
+ * Width of a card image in every product grid (2 columns up to 820px, 3 up to 1100px, 4 above, in a
+ * container of at most 1280px). Never smaller than the real slot, so the chosen file is always sharp.
+ */
+const CARD_IMAGE_SIZES = '(max-width: 820px) 50vw, (max-width: 1100px) 33vw, (max-width: 1280px) 25vw, 320px'
 
 /** `setMode`: the card is shown inside the Build a Set flow, so it links to and adds into the set. */
 function ProductCard({ product, priority = false, setMode = false }) {
   const [color, setColor] = useState(product.availableColors[0])
+  // The hover photo (pointer devices only, see .product-card__alt) loads after the first view is done,
+  // or right away when the card is hovered or focused — never ahead of the page's main images.
+  const firstViewDone = useFirstViewDone()
+  const [wantAlt, setWantAlt] = useState(false)
   const { toggleWishlist, isWishlisted } = useShopActions()
   const openQuickAdd = useQuickAdd()
   const images = getProductImageKeys(product, color)
@@ -25,11 +36,11 @@ function ProductCard({ product, priority = false, setMode = false }) {
   const saved = isWishlisted(product.id)
 
   return (
-    <article className="product-card">
+    <article className="product-card" onPointerEnter={wantAlt ? undefined : () => setWantAlt(true)} onFocus={wantAlt ? undefined : () => setWantAlt(true)}>
       <div className="product-card__media">
         <Link to={href} tabIndex={-1} aria-hidden="true" className="product-card__image-link">
-          <Img name={images[0]} alt="" ratio="1 / 1" sizes="(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 25vw" priority={priority} />
-          {images[1] && <Img name={images[1]} alt="" ratio="1 / 1" className="product-card__alt" sizes="(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 25vw" />}
+          <Img name={images[0]} alt="" ratio="1 / 1" sizes={CARD_IMAGE_SIZES} priority={priority} />
+          {images[1] && (firstViewDone || wantAlt) && <Img name={images[1]} alt="" ratio="1 / 1" className="product-card__alt" sizes={CARD_IMAGE_SIZES} />}
         </Link>
         <div className="product-card__badges">
           {product.isBundle && <span className="badge badge--green">Set · Save {product.bundle.discountPercent}%</span>}

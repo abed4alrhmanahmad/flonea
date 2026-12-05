@@ -14,7 +14,7 @@ import {
   Settings,
   TriangleAlert,
 } from 'lucide-react'
-import { Card, DemoNote, PageHeader, ProductThumb, StatTile, StatusBadge } from '../components/ui.jsx'
+import { Card, PageHeader, ProductThumb, StatTile, StatusBadge } from '../components/ui.jsx'
 import { useStore } from '../../store/hooks.js'
 import { formatPrice, pluralize } from '../../lib/format.js'
 import { inventoryRows, inventorySummary } from '../lib/inventory.js'
@@ -28,7 +28,7 @@ const QUICK_ACTIONS = [
   { to: '/admin/content', label: 'Homepage content', icon: PanelsTopLeft },
   { to: '/admin/inventory', label: 'Update inventory', icon: Boxes },
   { to: '/admin/build-a-set', label: 'Build a Set', icon: Layers },
-  { to: '/admin/orders', label: 'Demo orders', icon: ReceiptText },
+  { to: '/admin/orders', label: 'Orders', icon: ReceiptText },
   { to: '/admin/settings', label: 'Store settings', icon: Settings },
 ]
 
@@ -71,17 +71,15 @@ export default function DashboardPage() {
   const activeProducts = data.products.filter((p) => p.status === 'active').length
   const drafts = data.products.filter((p) => p.status === 'draft').length
   const enabledCollections = data.collections.filter((c) => c.enabled).length
-  // Only orders placed through this browser's checkout count — sample orders never do.
-  const demoOrders = orders.filter((o) => !o.sample)
-  const sampleCount = orders.length - demoOrders.length
-  const demoValue = roundMoney(demoOrders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.totals.total, 0))
+  const openOrders = orders.filter((o) => o.status === 'placed' || o.status === 'processing').length
+  const orderValue = roundMoney(orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.totals.total, 0))
   const recentProducts = [...data.products].filter((p) => p.updatedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6)
 
   return (
     <>
       <PageHeader
         title="Dashboard"
-        description="An overview calculated from the catalog, inventory and demo orders saved in this browser."
+        description="An overview of the catalog, inventory and orders."
         actions={
           <Link to="/admin/products/new" className="btn btn--sm">
             <Plus size={15} aria-hidden="true" /> Add product
@@ -89,11 +87,7 @@ export default function DashboardPage() {
         }
       />
 
-      <DemoNote>
-        This is a frontend-only demo. Figures come from local data in this browser — there are no real sales, payments or customers.
-      </DemoNote>
-
-      <section aria-label="Key figures" className="adm-stats">
+      <section aria-label="Key figures" className="adm-stats" data-reveal-group="fast">
         <StatTile label="Active products" value={activeProducts} icon={Package} to="/admin/products" note={`${catalog.products.length} purchasable on the storefront${drafts ? ` · ${drafts} draft${drafts === 1 ? '' : 's'}` : ''}`} />
         <StatTile label="Collections" value={data.collections.length} icon={FolderOpen} to="/admin/collections" note={`${enabledCollections} enabled`} />
         <StatTile
@@ -112,8 +106,8 @@ export default function DashboardPage() {
           to="/admin/inventory?state=out"
           note={`${pluralize(summary.counts.out, 'sold-out variant')} across ${pluralize(summary.productsWithSoldOutVariants.length, 'product')}`}
         />
-        <StatTile label="Demo orders" value={demoOrders.length} icon={ReceiptText} to="/admin/orders" note={sampleCount ? `${sampleCount} sample order${sampleCount === 1 ? '' : 's'} not counted` : 'Placed via this browser’s checkout'} />
-        <StatTile label="Demo order value" value={formatPrice(demoValue)} icon={Coins} to="/admin/orders" note="Excludes cancelled · no payment taken" />
+        <StatTile label="Orders" value={orders.length} icon={ReceiptText} to="/admin/orders" note={openOrders ? `${openOrders} to prepare or deliver` : 'Placed at the storefront checkout'} />
+        <StatTile label="Order value" value={formatPrice(orderValue)} icon={Coins} to="/admin/orders" note="Excludes cancelled · Cash on Delivery" />
       </section>
 
       <div className="adm-grid adm-grid--2">
@@ -157,7 +151,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="adm-grid adm-grid--2">
-        <Card title="Recently updated products" description="Products edited in this browser.">
+        <Card title="Recently updated products" description="Products edited in the Admin.">
           {recentProducts.length ? (
             <ul className="adm-list" role="list">
               {recentProducts.map((p) => (
@@ -176,7 +170,7 @@ export default function DashboardPage() {
 
         <Card
           title="Recent activity"
-          description="Local demo history of changes made in this browser — not a secure audit log."
+          description="Changes made in the Admin and new orders."
           actions={
             <Link to="/admin/activity" className="link-arrow">
               View all <ArrowRight size={14} />
