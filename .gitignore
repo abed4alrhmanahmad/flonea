@@ -1,0 +1,62 @@
+# FLONEA — repository-wide ignore rules.
+#
+# Package-specific rules already live in backend/.gitignore and frontend/.gitignore.
+# The rules here are a repo-wide safety net; they intentionally do not override those,
+# and they must never match application source, public assets, package manifests or lockfiles.
+
+# ── Secrets & local configuration ────────────────────────────────────────────
+# .env is ignored everywhere; the documented .env.example stays tracked.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.json
+credentials.json
+service-account*.json
+
+# ── Dependencies ─────────────────────────────────────────────────────────────
+node_modules/
+
+# ── Build output & coverage ──────────────────────────────────────────────────
+dist/
+dist-ssr/
+build/
+.vite/
+coverage/
+
+# ── Logs & temporary files ───────────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+tmp/
+*.tmp
+*.temp
+.cache/
+
+# ── Local tooling / editor state ─────────────────────────────────────────────
+# .claude/ holds local assistant state and installed skills (reproducible via
+# `npx skills add ...`). To track the skills, add: !.claude/skills/
+.claude/
+.vscode/
+.idea/
+*.swp
+
+# ── OS noise ─────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Local-only overrides / deploy CLI state ──────────────────────────────────
+*.local
+.vercel
+
+# NOTE: generated image variants under frontend/public/images/ are deliberately
+# NOT ignored. 117 of those .webp variants are already tracked and the -360/-540
+# sizes are referenced at runtime by frontend/src/data/images.js, so ignoring the
+# remaining ones would split a single asset set across tracked and untracked state.
