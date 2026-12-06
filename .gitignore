@@ -46,6 +46,10 @@ tmp/
 .vscode/
 .idea/
 *.swp
+# Assistant tooling config, not needed to build, run or deploy the app.
+# .mcp.json also embeds the Supabase project reference in its URL.
+.mcp.json
+skills-lock.json
 
 # ── OS noise ─────────────────────────────────────────────────────────────────
 .DS_Store
