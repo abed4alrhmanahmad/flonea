@@ -17,6 +17,9 @@ const ContentPage = lazy(() => import('./pages/content/ContentPage.jsx'))
 const FaqPage = lazy(() => import('./pages/faq/FaqPage.jsx'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'))
 const ActivityPage = lazy(() => import('./pages/ActivityPage.jsx'))
+// Temporary AI provider test harness (not the customer-facing customization experience).
+const AiStudioTestPage = lazy(() => import('./pages/AiStudioTestPage.jsx'))
+const AiStudioPage = lazy(() => import('./pages/AiStudioPage.jsx'))
 
 function AdminNotFound() {
   return (
@@ -59,6 +62,8 @@ export default function AdminApp() {
           <Route path="faq" element={<FaqPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="activity" element={<ActivityPage />} />
+          <Route path="ai-studio" element={<AiStudioPage />} />
+          <Route path="ai-studio/test" element={<AiStudioTestPage />} />
           <Route path="*" element={<AdminNotFound />} />
         </Route>
       </Routes>

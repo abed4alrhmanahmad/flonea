@@ -23,6 +23,7 @@ export function createAdminController({ admin, uploads }) {
     deleteCollection: async (req, res) => res.json(await admin.deleteCollection(req.admin, req.params.id, req.body ?? {})),
 
     updateContent: async (req, res) => res.json(await admin.updateContent(req.admin, req.params.section, req.body)),
+    updateAiStudioProduct: async (req, res) => res.json(await admin.updateAiStudioProduct(req.admin, req.params.id, req.body)),
     updateSettings: async (req, res) => res.json(await admin.updateSettings(req.admin, req.body)),
     updateSetBuilder: async (req, res) => res.json(await admin.updateSetBuilder(req.admin, req.body)),
 

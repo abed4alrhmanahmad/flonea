@@ -12,7 +12,9 @@ import { draftFromComponents, resolveSet, setConfigurationId } from './customSet
 /** Stable id for a cart line — identical configurations merge, different variants stay separate. */
 export function getLineId(line) {
   if (line.type === 'custom-set') return `custom:${setConfigurationId(line.components)}`
-  return `${line.type}:${line.productId}:${variantKey(line.selection)}`
+  // A customized line is its own line: two different designs of the same variant must not merge.
+  const base = `${line.type}:${line.productId}:${variantKey(line.selection)}`
+  return line.customization?.id ? `${base}:c:${line.customization.id}` : base
 }
 
 const optionLabels = (product, selection) =>

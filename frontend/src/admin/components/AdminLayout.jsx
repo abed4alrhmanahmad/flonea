@@ -16,6 +16,7 @@ import {
   PanelsTopLeft,
   ReceiptText,
   Settings,
+  Sparkles,
   Tags,
   TriangleAlert,
 } from 'lucide-react'
@@ -43,6 +44,7 @@ const ADMIN_NAV = [
   { to: '/admin/faq', label: 'FAQ', icon: MessageCircleQuestionMark },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
   { to: '/admin/activity', label: 'Activity', icon: History },
+  { to: '/admin/ai-studio', label: 'AI Studio', icon: Sparkles },
 ]
 
 /** Title + breadcrumb trail for the current admin URL. */

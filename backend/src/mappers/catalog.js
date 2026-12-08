@@ -64,6 +64,21 @@ function variantSettingFromRow(row) {
 /** The JSON key inside site_content('navigation') that holds the shared attribute list. */
 export const ATTRIBUTES_KEY = 'storeAttributes'
 
+/**
+ * Per-product AI Studio settings also ride inside site_content('navigation'), under `aiStudio`,
+ * exactly like the attribute library above. Keeping them here means AI customization needs no
+ * schema change and no migration: it is store configuration, not catalog structure.
+ */
+export const AI_STUDIO_KEY = 'aiStudio'
+
+/** site_content('navigation').aiStudio → { products: { [productId]: config } }. Absent = feature off. */
+export function mapAiStudio(rows) {
+  const nav = (rows ?? []).find((r) => r.section === 'navigation')?.content ?? {}
+  const raw = nav[AI_STUDIO_KEY] ?? {}
+  const products = raw.products && typeof raw.products === 'object' ? raw.products : {}
+  return { products }
+}
+
 const PRESET_ORDER = {
   sizes: ['single', 'double', 'queen', 'king', 'super-king', 'standard', 'king-pillow', 'euro', 'cushion', 'lumbar'],
   colors: ['white', 'beige', 'taupe', 'gold', 'sage', 'black'],
@@ -281,7 +296,7 @@ export function mapContent(rows, { publicView = false } = {}) {
     (rows ?? [])
       .filter((r) => CONTENT_SECTIONS.includes(r.section))
       .map((r) => {
-        const { [ATTRIBUTES_KEY]: _attributes, ...content } = r.content ?? {}
+        const { [ATTRIBUTES_KEY]: _attributes, [AI_STUDIO_KEY]: _aiStudio, ...content } = r.content ?? {}
         if (publicView && content.faq !== undefined) content.faq = publicFaq(content.faq)
         return [r.section, content]
       }),

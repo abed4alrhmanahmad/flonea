@@ -12,10 +12,10 @@ import { getAnyProductById } from '../store/store.js'
 import { draftFromComponents } from './customSet.js'
 import { getLineId, resolveCartLine } from './pricing.js'
 
-const strip = ({ type, productId, selection, components, quantity }) =>
+const strip = ({ type, productId, selection, components, quantity, customization }) =>
   type === 'custom-set'
     ? { type, components: components.map((c) => ({ role: c.role, productId: c.productId, selection: { ...c.selection }, quantity: c.quantity })), quantity }
-    : { type, productId, selection: { ...selection }, quantity }
+    : { type, productId, selection: { ...selection }, quantity, ...(customization ? { customization } : {}) }
 
 export function addLineToCart(lines, newLine) {
   const resolved = resolveCartLine({ ...newLine, quantity: 1 })

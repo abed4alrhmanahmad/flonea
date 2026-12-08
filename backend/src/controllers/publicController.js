@@ -6,7 +6,12 @@ export function createPublicController({ storefront, checkout, newsletter, confi
     },
 
     storefront: async (_req, res) => {
-      const data = await storefront.getStorefront()
+      const loaded = await storefront.getStorefront()
+      // AI customization settings are store configuration (surcharges, revision caps, which options
+      // an admin allows). The browser never needs them: a product page asks
+      // /api/customization/availability for the one product it is showing, and the backend decides
+      // eligibility. Loaded server-side for the customization service, stripped from the response.
+      const { aiStudio: _adminOnly, ...data } = loaded
       // Browsers revalidate every time (cheap 304 with the ETag) so Admin changes appear immediately.
       res.set('Cache-Control', 'no-cache').json(data)
     },

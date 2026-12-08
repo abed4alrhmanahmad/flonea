@@ -7,6 +7,7 @@ import * as repo from '../db/adminRepo.js'
 import { fetchAttributeRows, fetchCatalogRows } from '../db/catalogRepo.js'
 import { badRequest, conflict, notFound } from '../lib/errors.js'
 import {
+  AI_STUDIO_KEY,
   ATTRIBUTES_KEY,
   attributeEntry,
   buildLibrary,
@@ -32,7 +33,7 @@ import {
   variantPatchRow,
 } from '../mappers/catalog.js'
 import { ATTRIBUTE_SCHEMAS } from '../validators/admin.js'
-import { mapActivity, mapOrder } from '../mappers/orders.js'
+import { mapActivity, mapOrder, customizationPreviewPaths } from '../mappers/orders.js'
 import { loadStoreData } from './storefrontService.js'
 import { run } from '../db/query.js'
 
@@ -56,7 +57,7 @@ function parseAttribute(kind, attribute) {
   return result.data
 }
 
-export function createAdminService({ storefront, logger }) {
+export function createAdminService({ storefront, logger, previews = null }) {
   async function record(admin, type, message, target) {
     try {
       const row = await repo.insertActivity(admin.db, {
@@ -173,7 +174,21 @@ export function createAdminService({ storefront, logger }) {
   return {
     // ─── Reads ────────────────────────────────────────────────────────────────
     loadStore: (admin) => loadStoreData(admin.db, { publicView: false }),
-    listOrders: async (admin) => (await repo.listOrders(admin.db)).map(mapOrder),
+    listOrders: async (admin) => {
+      const rows = await repo.listOrders(admin.db)
+      const orders = rows.map(mapOrder)
+      if (!previews) return orders
+      // Mint one short-lived signed URL per personalised line. The private storage key itself is
+      // never sent to the browser, and there is no public URL for any preview.
+      await Promise.all(rows.map(async (row, index) => {
+        for (const { id, path } of customizationPreviewPaths(row)) {
+          const url = await previews.signedUrl(path).catch(() => null)
+          const item = orders[index].items.find((i) => i.customization?.id === id)
+          if (item?.customization) item.customization.previewUrl = url
+        }
+      }))
+      return orders
+    },
     listActivity: async (admin) => (await repo.listActivity(admin.db)).map(mapActivity),
 
     // ─── Products ─────────────────────────────────────────────────────────────
@@ -399,17 +414,30 @@ export function createAdminService({ storefront, logger }) {
       return { deletedId: id, activity }
     },
 
+    /** Saves one product's AI customization config (site_content('navigation').aiStudio). No schema change. */
+    async updateAiStudioProduct(admin, productId, { config, message }) {
+      const nav = (await repo.getContent(admin.db, 'navigation')) ?? {}
+      const current = nav[AI_STUDIO_KEY] ?? {}
+      const products = { ...(current.products ?? {}), [productId]: config }
+      await repo.upsertContent(admin.db, 'navigation', { ...nav, [AI_STUDIO_KEY]: { ...current, products } })
+      changed()
+      const activity = await record(admin, 'content.update', message || `Updated AI customization for ${productId}.`, { kind: 'product', id: productId })
+      return { productId, config, activity }
+    },
+
     // ─── Content, settings, Build a Set ───────────────────────────────────────
     async updateContent(admin, section, { value, message }) {
       // The navigation row also holds the Store Attributes list; a Content save keeps it.
       if (section === 'navigation') {
         const current = await repo.getContent(admin.db, section)
         if (current?.[ATTRIBUTES_KEY]) value = { ...value, [ATTRIBUTES_KEY]: current[ATTRIBUTES_KEY] }
+        // The same row also holds the AI customization settings; a Content save must keep them.
+        if (current?.[AI_STUDIO_KEY]) value = { ...value, [AI_STUDIO_KEY]: current[AI_STUDIO_KEY] }
       }
       await repo.upsertContent(admin.db, section, value)
       changed()
       const activity = await record(admin, 'content.update', message || `Updated ${section} content.`, { kind: 'content', id: section })
-      const { [ATTRIBUTES_KEY]: _attributes, ...saved } = (await repo.getContent(admin.db, section)) ?? {}
+      const { [ATTRIBUTES_KEY]: _attributes, [AI_STUDIO_KEY]: _ai, ...saved } = (await repo.getContent(admin.db, section)) ?? {}
       return { section, value: saved, activity }
     },
 

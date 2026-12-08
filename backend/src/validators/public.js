@@ -8,7 +8,16 @@ import { EMAIL, selection } from './common.js'
 const id = z.string().min(1).max(120)
 const quantity = z.number().int().min(1).max(10)
 
-const productLine = z.object({ type: z.enum(['product', 'set']), productId: id, selection, quantity })
+// customizationId is only an IDENTIFIER. price_cart looks up the surcharge from store settings and
+// place_order re-checks ownership, approval, variant, expiry and single use, so a forged or
+// borrowed id buys nothing. Only single products can carry one (price_cart refuses it on a set).
+const productLine = z.object({
+  type: z.enum(['product', 'set']),
+  productId: id,
+  selection,
+  quantity,
+  customizationId: z.uuid().optional(),
+})
 const customSetLine = z.object({
   type: z.literal('custom-set'),
   quantity,

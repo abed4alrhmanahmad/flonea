@@ -27,7 +27,7 @@ const STATUS_MESSAGES = {
 }
 
 /** Low-level JSON request with a timeout. Throws ApiError with a message that can be shown to people. */
-export async function request(path, { method = 'GET', body, token, timeoutMs = 20000 } = {}) {
+export async function request(path, { method = 'GET', body, token, headers: extraHeaders, timeoutMs = 20000 } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   let response
@@ -38,6 +38,9 @@ export async function request(path, { method = 'GET', body, token, timeoutMs = 2
         Accept: 'application/json',
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        // Caller-supplied headers (e.g. the AI customization session secret) go last so they are
+        // actually sent — without this they were silently dropped.
+        ...(extraHeaders ?? {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,

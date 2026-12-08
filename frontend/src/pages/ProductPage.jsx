@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Headphones, Heart, RotateCcw, Truck } from 'lucide-react'
+import { Headphones, Heart, RotateCcw, Sparkles, Truck } from 'lucide-react'
 import Breadcrumbs from '../components/ui/Breadcrumbs.jsx'
 import Tabs from '../components/ui/Tabs.jsx'
 import Rating from '../components/ui/Rating.jsx'
@@ -20,6 +20,7 @@ import { getHelpPage } from '../lib/helpContent.js'
 import { getFreeShippingThreshold, offersFreeShipping } from '../lib/pricing.js'
 import { useCatalog } from '../store/hooks.js'
 import { useVariantSelection } from '../hooks/useVariantSelection.js'
+import { useCustomizationAvailability } from '../hooks/useCustomizationAvailability.js'
 import { useShopActions } from '../hooks/useShopActions.js'
 import { useSetActions } from '../hooks/useSetActions.js'
 import { useSetMode } from '../hooks/useSetMode.js'
@@ -56,6 +57,8 @@ function ProductDetail({ product }) {
   const { selection, variant, select, notice } = useVariantSelection(product, preferred)
   const [quantity, setQuantity] = useState(editing ? inSet.quantity : 1)
   const { addToCart, toggleWishlist, isWishlisted } = useShopActions()
+  // Only products an administrator has enabled show the Customize button.
+  const customization = useCustomizationAvailability(product.id)
   const { addToSet } = useSetActions()
 
   const images = getProductImageKeys(product, selection.color)
@@ -212,6 +215,11 @@ function ProductDetail({ product }) {
               </button>
             )}
           </div>
+          {customization?.enabled && !setRole && (
+            <Link to={`/products/${product.slug}/customize`} className="btn btn--outline pdp__customize">
+              <Sparkles size={16} aria-hidden="true" /> Customize with AI
+            </Link>
+          )}
           {setRole && inSet && !editing && (
             <p className="pdp__set-note muted">
               Your set currently has the {catalog.allById[inSet.productId]?.name ?? 'another product'}. Adding this product replaces it — your other set item stays as it is.

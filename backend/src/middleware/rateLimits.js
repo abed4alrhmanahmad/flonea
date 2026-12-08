@@ -16,7 +16,7 @@ const limiter = (windowMinutes, limit, message, options = {}) =>
 
 export function createRateLimits({ disabled = false } = {}) {
   const pass = (_req, _res, next) => next()
-  if (disabled) return { api: pass, quote: pass, orders: pass, newsletter: pass, login: pass, refresh: pass, accountLogin: pass, register: pass, recover: pass, uploads: pass }
+  if (disabled) return { api: pass, quote: pass, orders: pass, newsletter: pass, login: pass, refresh: pass, accountLogin: pass, register: pass, recover: pass, uploads: pass, ai: pass, customizationStart: pass, customizationGenerate: pass }
   return {
     api: limiter(5, 600, 'Too many requests. Please slow down and try again in a few minutes.'),
     quote: limiter(1, 60, 'Too many price checks. Please wait a moment and try again.'),
@@ -34,5 +34,10 @@ export function createRateLimits({ disabled = false } = {}) {
     ],
     recover: limiter(15, 5, 'Too many requests. Please wait 15 minutes and try again.'),
     uploads: limiter(15, 120, 'Too many image uploads. Please wait a few minutes and try again.'),
+    // AI Studio: each call costs money at the provider, so it is capped tighter than the rest.
+    ai: limiter(5, 20, 'Too many design requests. Please wait a few minutes and try again.'),
+    // Customer AI customization: starting a session is cheap, generating is not.
+    customizationStart: limiter(15, 20, 'Too many customization sessions. Please wait a few minutes and try again.'),
+    customizationGenerate: limiter(10, 12, 'Too many design changes. Please wait a few minutes and try again.'),
   }
 }

@@ -207,7 +207,11 @@ export async function updateSetBuilderRole(db, role, values) {
 
 // ─── Orders & activity ─────────────────────────────────────────────────────────
 
-const ORDER_SELECT = '*, order_items(*, order_item_components(*)), order_status_history(*)'
+// customizations is embedded through order_items.customization_id. Admins can read it (RLS policy
+// "Admins can read customizations"); the preview itself stays private and is served as a
+// short-lived signed URL, never a public link.
+const ORDER_SELECT =
+  '*, order_items(*, order_item_components(*), customizations(*)), order_status_history(*)'
 
 export async function listOrders(db, limit = 500) {
   return run(db.from('orders').select(ORDER_SELECT).order('created_at', { ascending: false }).limit(limit))

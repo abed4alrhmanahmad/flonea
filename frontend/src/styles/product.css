@@ -48,3 +48,6 @@
   .pdp__buy { flex-direction: column; }
   .pdp__buy .qty { align-self: flex-start; }
 }
+
+/* AI customization entry point on the product page. */
+.pdp__customize { width: 100%; justify-content: center; margin-top: var(--space-3); }

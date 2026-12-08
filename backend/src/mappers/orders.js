@@ -4,6 +4,56 @@
 const num = (v) => (v === null || v === undefined ? 0 : Number(v))
 const byPosition = (a, b) => (a.position ?? 0) - (b.position ?? 0)
 
+/**
+ * One AI customization attached to an order line, for the Admin. The design SPEC - not the
+ * generated image - is what production is made from, so the structured options are the point here.
+ * Returns null for an ordinary line.
+ */
+function mapCustomization(embedded) {
+  const c = Array.isArray(embedded) ? embedded[0] : embedded
+  if (!c) return null
+  const spec = c.spec ?? {}
+  return {
+    id: c.id,
+    summary: c.summary ?? '',
+    // The customer's own words, in order, so the Admin can see what was asked for.
+    instructions: (Array.isArray(c.transcript) ? c.transcript : [])
+      .filter((t) => t?.role === 'customer' || t?.role === 'user')
+      .map((t) => t.text)
+      .filter(Boolean),
+    design: {
+      type: spec.type ?? '',
+      text: spec.text ?? '',
+      placement: spec.placement ?? '',
+      color: spec.color ?? '',
+      font: spec.font ?? '',
+      size: spec.size ?? '',
+    },
+    spec,
+    variant: { materialId: c.material_id ?? '', colorId: c.color_id ?? '', sizeId: c.size_id ?? '' },
+    surcharge: num(c.surcharge),
+    revisionsUsed: c.revisions_used ?? 0,
+    provider: c.provider ?? '',
+    model: c.model ?? '',
+    approvedAt: c.approved_at ? new Date(c.approved_at).toISOString() : null,
+    orderedAt: c.consumed_at ? new Date(c.consumed_at).toISOString() : null,
+    claimedAt: c.claimed_at ? new Date(c.claimed_at).toISOString() : null,
+    // Set by the Admin service. The storage key never leaves the server.
+    previewUrl: null,
+    hasPreview: Boolean(c.preview_path),
+  }
+}
+
+/** The private storage keys for an order's previews, so the service can sign them. */
+export function customizationPreviewPaths(row) {
+  return (row?.order_items ?? [])
+    .map((i) => {
+      const c = Array.isArray(i.customizations) ? i.customizations[0] : i.customizations
+      return c?.preview_path ? { id: c.id, path: c.preview_path } : null
+    })
+    .filter(Boolean)
+}
+
 export function mapOrder(row) {
   const items = [...(row.order_items ?? [])].sort(byPosition)
   const history = [...(row.order_status_history ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at) || Number(a.id) - Number(b.id))
@@ -34,6 +84,9 @@ export function mapOrder(row) {
         i.line_type === 'custom-set'
           ? [...(i.order_item_components ?? [])].sort(byPosition).map((c) => ({ role: c.role ?? '', roleLabel: c.role_label ?? '', productId: c.product_id ?? '', name: c.product_name, quantity: c.quantity, unitPrice: num(c.unit_price), details: c.details ?? '' }))
           : [],
+      // An AI-personalised line. `previewUrl` is filled in by the Admin service with a short-lived
+      // signed URL; `previewPath` is a private storage key and is deliberately NOT sent on.
+      customization: mapCustomization(i.customizations),
     })),
     totals: { subtotal: num(row.subtotal), savings: num(row.savings), merchandise: num(row.merchandise_total), shipping: num(row.shipping_total), total: num(row.total), itemCount: row.item_count },
     history: history.map((h) => ({ at: new Date(h.created_at).toISOString(), status: h.status, note: h.note ?? '' })),

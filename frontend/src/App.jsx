@@ -9,6 +9,7 @@ const AdminApp = lazy(() => import('./admin/AdminApp.jsx'))
 
 const ShopPage = lazy(() => import('./pages/ShopPage.jsx'))
 const ProductPage = lazy(() => import('./pages/ProductPage.jsx'))
+const CustomizePage = lazy(() => import('./pages/CustomizePage.jsx'))
 const SetBuilderPage = lazy(() => import('./pages/SetBuilderPage.jsx'))
 const CartPage = lazy(() => import('./pages/CartPage.jsx'))
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage.jsx'))
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="shop" element={<ShopPage />} />
         <Route path="collections/:collectionId" element={<ShopPage />} />
         <Route path="products/:slug" element={<ProductPage />} />
+        <Route path="products/:slug/customize" element={<CustomizePage />} />
         <Route path="bedding-sets" element={<Navigate to="/collections/bedding-sets" replace />} />
         <Route path="bedding-sets/builder" element={<SetBuilderPage />} />
         <Route path="cart" element={<CartPage />} />

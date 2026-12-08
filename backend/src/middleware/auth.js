@@ -29,3 +29,16 @@ export const requireCustomer = (account, message = 'Please sign in to your accou
   req.customer = await account.verify(token)
   next()
 }
+
+/**
+ * Attaches `req.customer` when a valid session is presented, and simply continues when there is
+ * none. For routes a guest may use with a different proof of ownership (an AI customization's guest
+ * token). A token that is present but bad still fails, so a broken session is never silently
+ * downgraded to "guest".
+ */
+export const optionalCustomer = (account) => async (req, res, next) => {
+  res.set('Cache-Control', 'no-store')
+  const token = bearerToken(req)
+  if (token) req.customer = await account.verify(token)
+  next()
+}

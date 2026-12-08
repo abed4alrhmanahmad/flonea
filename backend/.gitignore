@@ -3,3 +3,6 @@ node_modules/
 .env.*
 !.env.example
 coverage/
+
+# Local AI Studio dev overrides (development only, never production config)
+.ai-studio-dev.json

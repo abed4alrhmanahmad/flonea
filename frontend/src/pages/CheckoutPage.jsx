@@ -76,7 +76,15 @@ function initialValues(customer, defaultCountry) {
 const toOrderLine = (l) =>
   l.type === 'custom-set'
     ? { type: 'custom-set', quantity: l.quantity, components: l.components.map((c) => ({ role: c.role, productId: c.productId, selection: c.selection, quantity: c.quantity })) }
-    : { type: l.type, productId: l.productId, selection: l.selection, quantity: l.quantity }
+    : {
+        type: l.type,
+        productId: l.productId,
+        selection: l.selection,
+        quantity: l.quantity,
+        // An identifier only. The server reads the surcharge from store settings and re-checks
+        // ownership, approval, variant, expiry and single use, so this cannot change the price.
+        ...(l.customization?.id ? { customizationId: l.customization.id } : {}),
+      }
 
 function Field({ name, label, required, error, hint, children }) {
   return (

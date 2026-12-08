@@ -451,6 +451,35 @@ const ORDER_SCHEMA = s.obj({
       options: s.str(''),
       imageKey: s.str(''),
       components: s.arr(ORDER_COMPONENT, 10),
+      // An AI-personalised line (null on an ordinary one). `previewUrl` is a short-lived signed URL
+      // the API mints per request - private previews never have a public URL, and the storage key
+      // itself is never sent here.
+      customization: s.nullable(
+        s.obj({
+          id: s.str(''),
+          summary: s.str('', 600),
+          instructions: s.arr(s.str('', 600), 40),
+          design: s.obj({
+            type: s.str('', 60),
+            text: s.str('', 120),
+            placement: s.str('', 60),
+            color: s.str('', 60),
+            font: s.str('', 60),
+            size: s.str('', 60),
+          }),
+          spec: s.any(),
+          variant: s.obj({ materialId: s.str('', 80), colorId: s.str('', 80), sizeId: s.str('', 80) }),
+          surcharge: s.num(0, { min: 0 }),
+          revisionsUsed: s.num(0, { min: 0, int: true }),
+          provider: s.str('', 80),
+          model: s.str('', 160),
+          approvedAt: s.nullable(s.str('', 40)),
+          orderedAt: s.nullable(s.str('', 40)),
+          claimedAt: s.nullable(s.str('', 40)),
+          previewUrl: s.nullable(s.str('', 2000)),
+          hasPreview: s.bool(false),
+        }),
+      ),
     }),
     100,
   ),

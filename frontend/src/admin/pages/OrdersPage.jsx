@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Eye, ReceiptText, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, ReceiptText, Sparkles, Trash2 } from 'lucide-react'
 import Drawer from '../../components/ui/Drawer.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
 import Img from '../../components/ui/Img.jsx'
@@ -15,6 +15,70 @@ import { formatDateTime } from '../lib/listUtils.js'
 
 const STATUS_LABEL = { placed: 'Placed', processing: 'Processing', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled' }
 const customerName = (o) => `${o.customer.firstName} ${o.customer.lastName}`.trim() || o.customer.email || 'Unknown'
+
+/**
+ * An AI-personalised order line, for production. The structured design options - not the generated
+ * image - are what the item is actually made from, so they come first; the preview is a reference.
+ * `previewUrl` is a short-lived signed URL minted per request: private previews have no public URL.
+ */
+function CustomizationDetails({ c }) {
+  const fields = [
+    ['Type', c.design.type],
+    ['Text', c.design.text],
+    ['Placement', c.design.placement],
+    ['Thread colour', c.design.color],
+    ['Font', c.design.font],
+    ['Size', c.design.size],
+  ].filter(([, value]) => value)
+
+  return (
+    <div className="adm-cz">
+      <div className="adm-cz__head">
+        <Sparkles size={14} aria-hidden="true" />
+        <strong>Personalised with AI</strong>
+        {c.surcharge > 0 && <span className="adm-cz__fee">+{formatPrice(c.surcharge)}</span>}
+      </div>
+
+      {fields.length > 0 && (
+        <dl className="adm-cz__spec">
+          {fields.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {c.instructions.length > 0 && (
+        <div className="adm-cz__asked">
+          <span className="muted">What the customer asked for</span>
+          <ul role="list">
+            {c.instructions.map((text, i) => (
+              <li key={i}>“{text}”</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="adm-cz__foot">
+        {c.previewUrl ? (
+          <a href={c.previewUrl} target="_blank" rel="noreferrer noopener" className="adm-cz__preview">
+            <img src={c.previewUrl} alt={`Approved design: ${c.summary}`} loading="lazy" />
+            <span>Open approved preview</span>
+          </a>
+        ) : (
+          <span className="muted">{c.hasPreview ? 'Preview unavailable right now.' : 'No preview saved.'}</span>
+        )}
+        <span className="muted adm-cz__status">
+          {c.approvedAt ? `Approved ${formatDateTime(c.approvedAt)}` : 'Not approved'}
+          {c.orderedAt ? ' · saved with this order' : ''}
+          {c.revisionsUsed ? ` · ${pluralize(c.revisionsUsed, 'revision')}` : ''}
+        </span>
+      </div>
+    </div>
+  )
+}
 
 function OrderDetail({ order, onClose }) {
   const { notify } = useToast()
@@ -131,6 +195,7 @@ function OrderDetail({ order, onClose }) {
                 ) : (
                   item.options && <div className="muted">{item.options}</div>
                 )}
+                {item.customization && <CustomizationDetails c={item.customization} />}
               </div>
               <span className="price">{formatPrice(item.total)}</span>
             </li>

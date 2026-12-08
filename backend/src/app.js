@@ -14,6 +14,8 @@ import { createPublicController } from './controllers/publicController.js'
 import { createAuthController } from './controllers/authController.js'
 import { createAdminController } from './controllers/adminController.js'
 import { createAccountController } from './controllers/accountController.js'
+import { createAiStudioController } from './controllers/aiStudioController.js'
+import { createCustomizationController } from './controllers/customizationController.js'
 
 export function createApp({ config, services, logger, rateLimits = createRateLimits() }) {
   const app = express()
@@ -28,7 +30,8 @@ export function createApp({ config, services, logger, rateLimits = createRateLim
       // Requests without an Origin header (server-to-server, curl) are not browser cross-origin calls.
       origin: (origin, done) => done(null, !origin || config.allowedOrigins.includes(origin)),
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      // X-Customization-Secret proves ownership of a guest AI customization session.
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Customization-Secret'],
       maxAge: 600,
     }),
   )
@@ -42,8 +45,11 @@ export function createApp({ config, services, logger, rateLimits = createRateLim
     session: createAuthController(services),
     admin: createAdminController(services),
     customer: createAccountController(services),
+    // Only mounted when an AI provider is wired in (Phase 1 spike).
+    ...(services.aiStudio ? { aiStudio: createAiStudioController(services) } : {}),
+    ...(services.customization ? { customization: createCustomizationController(services) } : {}),
   }
-  app.use('/api', createRoutes({ controllers, auth: services.auth, account: services.account, limits: rateLimits }))
+  app.use('/api', createRoutes({ controllers, auth: services.auth, account: services.account, limits: rateLimits, isProduction: config.isProduction }))
   app.use('/api', notFoundHandler)
   app.use((req, res) => res.status(404).json({ error: { code: 'not_found', message: 'This server only serves the FLONEA API under /api.' } }))
   app.use(errorHandler(logger))

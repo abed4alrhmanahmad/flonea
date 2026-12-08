@@ -1,0 +1,61 @@
+/* AI Customization Studio — uses FLONEA's existing tokens, type and spacing. No new design system. */
+
+.cz {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: var(--space-7);
+  align-items: start;
+  padding-block: var(--space-6) var(--space-8);
+}
+@media (max-width: 900px) {
+  .cz { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+}
+
+.cz__panel {
+  background: var(--white);
+  border: 1px solid var(--beige-200);
+  border-radius: var(--radius-md);
+  padding: clamp(1rem, 2vw, 1.5rem);
+  min-width: 0;
+}
+
+.cz__images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 520px) { .cz__images { grid-template-columns: minmax(0, 1fr); } }
+.cz__figure { margin: 0; min-width: 0; }
+.cz__figure img { width: 100%; display: block; border-radius: var(--radius-sm); background: var(--beige-50); }
+.cz__caption { font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-bottom: var(--space-2); }
+
+.cz__placeholder {
+  display: grid; place-items: center; text-align: center;
+  aspect-ratio: 2 / 3; border: 1px dashed var(--taupe-300); border-radius: var(--radius-sm);
+  background: var(--beige-50); color: var(--text-muted); font-size: var(--fs-sm); padding: var(--space-4);
+}
+
+/* Conversation */
+.cz__chat { display: flex; flex-direction: column; gap: var(--space-3); max-height: 46vh; overflow-y: auto; padding-right: var(--space-2); }
+@media (max-width: 900px) { .cz__chat { max-height: 34vh; } }
+.cz__msg { max-width: 92%; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font-size: var(--fs-sm); line-height: 1.5; }
+.cz__msg--customer { align-self: flex-end; background: var(--forest); color: var(--text-on-dark); border-bottom-right-radius: 4px; }
+.cz__msg--studio { align-self: flex-start; background: var(--beige-50); border: 1px solid var(--beige-200); color: var(--text-body); border-bottom-left-radius: 4px; }
+.cz__msg-role { display: block; font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-bottom: 2px; }
+
+.cz__composer { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.cz__composer textarea { width: 100%; min-height: 84px; resize: vertical; }
+.cz__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.cz__actions .btn { flex: 0 0 auto; }
+
+.cz__meta { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); color: var(--text-muted); margin-top: var(--space-3); }
+
+/* Structured specification — the record production would be made from. */
+.cz__spec { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.cz__spec li { display: flex; justify-content: space-between; gap: var(--space-4); font-size: var(--fs-sm); border-bottom: 1px dashed var(--beige-200); padding-bottom: var(--space-2); }
+.cz__spec dt, .cz__spec .cz__k { color: var(--text-muted); }
+.cz__spec .cz__v { font-weight: 500; text-align: right; }
+
+.cz__notice { background: var(--beige-50); border: 1px solid var(--beige-200); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); font-size: var(--fs-sm); color: var(--text-body); }
+.cz__notice--warn { background: var(--warning-bg); border-color: var(--warning); }
+.cz__notice--error { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+
+.cz__spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: cz-spin 0.8s linear infinite; vertical-align: -2px; margin-right: 0.4rem; }
+@keyframes cz-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cz__spinner { animation-duration: 3s; } }

@@ -12,7 +12,8 @@
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "test": "node --test \"test/unit/*.test.js\"",
     "test:live": "node --env-file-if-exists=.env --test \"test/live/*.test.js\"",
-    "storage:setup": "node --env-file-if-exists=.env scripts/setup-storage.mjs"
+    "storage:setup": "node --env-file-if-exists=.env scripts/setup-storage.mjs",
+    "previews:setup": "node --env-file-if-exists=.env scripts/setup-previews.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",

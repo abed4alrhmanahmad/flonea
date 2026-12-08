@@ -18,6 +18,22 @@ export default function CartItem({ line, onQuantity, onRemove, compact = false }
           <Link to={line.href}>{line.name}</Link>
         </h3>
         <p className="cart-item__options">{line.options.map((o) => o.value).join(' · ')}</p>
+        {line.customization && (
+          <div className="cart-item__custom">
+            {line.customization.thumb && <img src={line.customization.thumb} alt="Your approved design" />}
+            <span>
+              <strong>Personalised</strong> — {line.customization.summary}
+              {line.customization.surcharge > 0 && <> · +{formatPrice(line.customization.surcharge)}</>}
+              {/* The approved design is saved server-side and attached to the order when it is
+                  placed (verified end to end), so this now reassures rather than warns. Checkout
+                  needs an account: that is said here so it is not a surprise at the last step. */}
+              <span className="cart-item__custom-note">
+                Your approved design is saved and will be included with your order. Sign in at
+                checkout to keep it.
+              </span>
+            </span>
+          </div>
+        )}
         {line.type === 'custom-set' ? (
           <details className="cart-set">
             <summary>View set details</summary>

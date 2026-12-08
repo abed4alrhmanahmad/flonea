@@ -1,0 +1,16 @@
+-- Removes the empty probe table created by 20261208144239_ai_customizations_probe.sql.
+--
+-- NOT YET APPLIED: destructive statements require interactive confirmation, which a non-interactive
+-- session cannot give. Apply it from the Supabase SQL editor, or with the Supabase CLI.
+--
+-- Verified immediately before writing this file:
+--   select count(*) from public.customizations_probe                          -> 0 rows
+--   select count(*) from pg_constraint
+--    where confrelid = 'public.customizations_probe'::regclass                -> 0 dependents
+--   grep -r customizations_probe backend/src frontend/src                     -> no code references
+-- RLS is enabled on it with NO policies, so it is inert today; it is removed because an empty table
+-- carrying the default anon/authenticated grants is exactly the thing that becomes a hole the moment
+-- somebody adds a policy to it.
+--
+-- public.customizations - the real feature table - is a DIFFERENT table and is untouched here.
+drop table if exists public.customizations_probe;

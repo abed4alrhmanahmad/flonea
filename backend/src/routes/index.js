@@ -3,15 +3,16 @@
  * see docs/BACKEND_INTEGRATION.md for the feature → endpoint map.
  */
 import { Router } from 'express'
-import { requireAdmin, requireCustomer } from '../middleware/auth.js'
+import { requireAdmin, requireCustomer, optionalCustomer } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { newsletterBody, orderBody, quoteBody } from '../validators/public.js'
 import { loginBody, refreshBody } from '../validators/auth.js'
 import * as a from '../validators/admin.js'
 import * as c from '../validators/account.js'
+import * as ai from '../validators/ai.js'
 
-export function createRoutes({ controllers, auth, account, limits }) {
-  const { pub, session, admin, customer } = controllers
+export function createRoutes({ controllers, auth, account, limits, isProduction = false }) {
+  const { pub, session, admin, customer, aiStudio, customization } = controllers
   const signedIn = requireCustomer(account)
   const router = Router()
 
@@ -22,6 +23,27 @@ export function createRoutes({ controllers, auth, account, limits }) {
   // Orders can only be placed by a signed-in customer (browsing, the cart and price checks stay open).
   router.post('/orders', limits.orders, requireCustomer(account, 'Please sign in or create an account to place your order.'), validate({ body: orderBody }), pub.placeOrder)
   router.post('/newsletter', limits.newsletter, validate({ body: newsletterBody }), pub.subscribe)
+
+  // ─── AI customization (customers; no account needed) ──────────────────────
+  // Ownership is the session secret in X-Customization-Secret, so one shopper can never read or
+  // continue another's session. Generating costs money, so it is rate limited and capped server-side.
+  if (customization) {
+    router.get('/customization/availability/:productId', validate({ params: ai.customizationProductParams }), customization.availability)
+    router.post('/customization/sessions', limits.customizationStart, validate({ body: ai.customizationStartBody }), customization.start)
+    router.get('/customization/sessions/:id', validate({ params: ai.customizationParams }), customization.get)
+    router.get('/customization/sessions/:id/preview', validate({ params: ai.customizationParams }), customization.preview)
+    router.post('/customization/sessions/:id/messages', limits.customizationGenerate, validate({ params: ai.customizationParams, body: ai.customizationMessageBody }), customization.send)
+    router.post('/customization/sessions/:id/approve', validate({ params: ai.customizationParams }), customization.approve)
+
+    // ── Saved designs (after approval) ──────────────────────────────────────
+    // Claiming needs a real session: this is the moment a guest design becomes the customer's.
+    router.post('/customization/:id/claim', limits.customizationStart,
+      requireCustomer(account, 'Please sign in to keep your personalised design.'),
+      validate({ params: ai.customizationParams, body: ai.customizationClaimBody }), customization.claim)
+    // Readable by the design's owner: a guest with the token, or the customer who claimed it.
+    router.get('/customization/:id/preview-url', optionalCustomer(account),
+      validate({ params: ai.customizationParams }), customization.previewUrl)
+  }
 
   // ─── Customer accounts (Supabase Auth; separate from the Admin) ────────────
   router.post('/account/register', limits.register, validate({ body: c.registerBody }), customer.register)
@@ -71,8 +93,23 @@ export function createRoutes({ controllers, auth, account, limits }) {
   adminRouter.delete('/collections/:id', validate({ params: a.collectionParams, body: a.deleteBody }), admin.deleteCollection)
 
   adminRouter.put('/content/:section', validate({ params: a.contentParams, body: a.contentBody }), admin.updateContent)
+  // Per-product AI customization settings (stored in site_content; no schema change).
+  adminRouter.put('/ai-studio/products/:id', validate({ params: a.productParams, body: ai.aiProductConfigBody }), admin.updateAiStudioProduct)
+  // DEVELOPMENT ONLY. In-memory product enablement for local testing — writes nothing to the
+  // database and is not mounted at all when the API runs in production.
+  if (!isProduction && customization) {
+    adminRouter.put('/ai-studio/products/:id/dev-override', validate({ params: a.productParams, body: ai.aiDevOverrideBody }), customization.setDevOverride)
+    adminRouter.delete('/ai-studio/products/:id/dev-override', validate({ params: a.productParams }), customization.clearDevOverride)
+  }
   adminRouter.put('/settings', validate({ body: a.settingsBody }), admin.updateSettings)
   adminRouter.put('/set-builder', validate({ body: a.setBuilderBody }), admin.updateSetBuilder)
+
+  // AI Studio (Phase 1 spike): admin-only provider evaluation. Previews are returned inline and
+  // never stored, so nothing here is publicly reachable.
+  if (aiStudio) {
+    adminRouter.get('/ai/status', aiStudio.status)
+    adminRouter.post('/ai/customize', limits.ai, validate({ body: ai.aiCustomizeBody }), aiStudio.customize)
+  }
 
   adminRouter.post('/orders/:id/status', validate({ params: a.orderParams, body: a.orderStatusBody }), admin.setOrderStatus)
   adminRouter.delete('/orders/:id', validate({ params: a.orderParams }), admin.deleteOrder)

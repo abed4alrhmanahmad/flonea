@@ -50,6 +50,27 @@ export function loadConfig(env = process.env) {
   if (publishableKind === 'secret') errors.push('SUPABASE_PUBLISHABLE_KEY contains a SECRET / service_role key. Put the publishable (anon) key there.')
   if (secretKey && keyKind(secretKey) === 'publishable') errors.push('SUPABASE_SECRET_KEY contains a publishable key. Put the secret (service_role) key there, or leave it empty.')
 
+  // AI Studio (optional). Server-side only — never expose this key to the browser or a VITE_* variable.
+  const geminiApiKey = String(env.GEMINI_API_KEY ?? '').trim()
+  const geminiImageModel = String(env.GEMINI_IMAGE_MODEL ?? '').trim() || 'gemini-nano-banana-2.1'
+  const cloudflareAccountId = String(env.CLOUDFLARE_ACCOUNT_ID ?? '').trim()
+  const cloudflareApiToken = String(env.CLOUDFLARE_API_TOKEN ?? '').trim()
+  const cloudflareImageModel = String(env.CLOUDFLARE_IMAGE_MODEL ?? '').trim() || '@cf/black-forest-labs/flux-2-klein-9b'
+  // Hard cap on paid/metered image generations per server process (free-allowance protection).
+  const aiMaxGenerations = Number(env.AI_MAX_GENERATIONS ?? 2)
+  // Customer-facing limits, separate from the admin test counter above.
+  const aiCustomerDailyLimit = Number(env.AI_CUSTOMER_DAILY_LIMIT ?? 25)
+  // LOCAL DEVELOPMENT ONLY: enable AI customization for these product ids without writing to the
+  // database. Lets the feature be exercised locally while production content stays untouched.
+  // Ignored in production, where the admin per-product setting is the only switch.
+  const aiForceProducts = isProduction ? [] : list(env.AI_CUSTOMIZATION_FORCE_PRODUCTS)
+  if (!Number.isInteger(aiMaxGenerations) || aiMaxGenerations < 0 || aiMaxGenerations > 50) {
+    errors.push('AI_MAX_GENERATIONS must be a whole number between 0 and 50')
+  }
+  if (!Number.isInteger(aiCustomerDailyLimit) || aiCustomerDailyLimit < 0 || aiCustomerDailyLimit > 1000) {
+    errors.push('AI_CUSTOMER_DAILY_LIMIT must be a whole number between 0 and 1000')
+  }
+
   const port = Number(env.PORT || 4000)
   if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('PORT must be a number between 1 and 65535')
 
@@ -91,5 +112,8 @@ export function loadConfig(env = process.env) {
     supabase: Object.freeze({ url, publishableKey, secretKey }),
     /** Order placement and newsletter sign-ups need the secret key; everything else works without it. */
     checkoutEnabled: Boolean(secretKey),
+    ai: Object.freeze({ geminiApiKey, geminiImageModel, cloudflareAccountId, cloudflareApiToken, cloudflareImageModel, maxGenerations: aiMaxGenerations, customerDailyLimit: aiCustomerDailyLimit, forceProducts: Object.freeze(aiForceProducts) }),
+    /** AI Studio reports "not configured" per provider; nothing else in the API is affected. */
+    aiStudioEnabled: Boolean(geminiApiKey || (cloudflareAccountId && cloudflareApiToken)),
   })
 }

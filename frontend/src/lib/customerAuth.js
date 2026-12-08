@@ -8,6 +8,7 @@
  * by itself.
  */
 import { ApiError, request } from './api.js'
+import { claimPendingCustomizations } from './customization.js'
 import { readStorage, removeStorage, STORAGE_KEYS, writeStorage } from './storage.js'
 
 const REFRESH_MARGIN_S = 90
@@ -32,6 +33,12 @@ function store(session) {
   if (session) writeStorage(STORAGE_KEYS.customerSession, session)
   else removeStorage(STORAGE_KEYS.customerSession)
   notify()
+  // Every sign-in path lands here, so this is the one place a guest's approved AI designs are
+  // transferred to the account. Deliberately not awaited: a design that cannot be claimed must not
+  // block signing in, and checkout refuses an unclaimed design with a clear message anyway.
+  if (session?.accessToken) {
+    claimPendingCustomizations(session.accessToken).catch(() => {})
+  }
 }
 
 /** The signed-in customer's profile (no tokens), or null. Stable between changes (for useSyncExternalStore). */

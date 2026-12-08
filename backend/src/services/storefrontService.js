@@ -10,7 +10,7 @@
  * made outside the API (e.g. directly in the database) can therefore appear up to cacheMs + staleMs late.
  */
 import { attributeRowsFrom, fetchCatalogRows, fetchCategories, fetchCollectionRows, fetchSiteRows } from '../db/catalogRepo.js'
-import { mapAttributes, mapCollections, mapContent, mapPaymentMethods, mapProducts, mapSetBuilder, mapSettings } from '../mappers/catalog.js'
+import { mapAiStudio, mapAttributes, mapCollections, mapContent, mapPaymentMethods, mapProducts, mapSetBuilder, mapSettings } from '../mappers/catalog.js'
 
 export async function loadStoreData(db, { publicView }) {
   const [catalog, collections, site, categories] = await Promise.all([fetchCatalogRows(db), fetchCollectionRows(db), fetchSiteRows(db), fetchCategories(db)])
@@ -24,6 +24,8 @@ export async function loadStoreData(db, { publicView }) {
     settings: mapSettings(site.store, site.shipping),
     setBuilder: mapSetBuilder(site.roles),
     paymentMethods: mapPaymentMethods(site.payments, { enabledOnly: publicView }),
+    // Per-product AI customization settings (site_content('navigation').aiStudio) — no schema change.
+    aiStudio: mapAiStudio(site.content),
   }
 }
 
