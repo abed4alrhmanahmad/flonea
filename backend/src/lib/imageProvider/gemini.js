@@ -54,6 +54,38 @@ export function redact(text, apiKey) {
   return String(text).split(apiKey).join('[redacted]')
 }
 
+/** Aspect ratios the Interactions API accepts, as width/height. */
+const ASPECT_RATIOS = [
+  ['1:1', 1], ['2:3', 2 / 3], ['3:2', 3 / 2], ['3:4', 3 / 4], ['4:3', 4 / 3],
+  ['4:5', 4 / 5], ['5:4', 5 / 4], ['9:16', 9 / 16], ['16:9', 16 / 9], ['21:9', 21 / 9],
+]
+
+/** The closest supported ratio to the reference image, so the result keeps the product's framing. */
+export function nearestAspectRatio(width, height) {
+  if (!width || !height) return undefined
+  const target = width / height
+  return ASPECT_RATIOS.reduce((best, r) => (Math.abs(r[1] - target) < Math.abs(best[1] - target) ? r : best))[0]
+}
+
+/**
+ * Accepts either dialect of reference image and returns Gemini's: { dataBase64, mimeType }.
+ * A raw Buffer is sniffed for its real type rather than trusted, because the type decides whether
+ * the API will accept it at all.
+ */
+export async function normalizeReference(reference) {
+  if (!reference) return reference
+  if (reference.dataBase64) return reference
+  if (!reference.buffer) return reference
+  let mimeType = reference.mimeType
+  if (!mimeType) {
+    const { default: sharp } = await import('sharp')
+    const format = (await sharp(reference.buffer).metadata()).format
+    mimeType = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[format]
+    if (!mimeType) throw badRequest('ai_bad_image', `Reference images must be ${SUPPORTED_INPUT_TYPES.join(', ')}.`)
+  }
+  return { ...reference, mimeType, dataBase64: Buffer.from(reference.buffer).toString('base64') }
+}
+
 export function createGeminiImageProvider({ apiKey, model = DEFAULT_IMAGE_MODEL, fetchImpl = globalThis.fetch, timeoutMs = 120_000, now = () => Date.now() }) {
   const configured = Boolean(apiKey)
 
@@ -119,8 +151,13 @@ export function createGeminiImageProvider({ apiKey, model = DEFAULT_IMAGE_MODEL,
      * First turn: edit a reference image with an instruction.
      * `reference` = { mimeType, dataBase64 } — the product photo, sent inline.
      */
-    async editImage({ instruction, reference, imageSize = '1K', aspectRatio }) {
+    async editImage({ instruction, reference: rawReference, imageSize = '1K', aspectRatio, width, height }) {
       if (!instruction || typeof instruction !== 'string') throw badRequest('ai_bad_request', 'An instruction is required.')
+      // Two callers speak two dialects: the Admin harness supplies { dataBase64, mimeType }, while
+      // the customer journey supplies { buffer } plus width/height (the shape Cloudflare takes).
+      // Normalise here so the same provider serves both without changing either caller.
+      const reference = await normalizeReference(rawReference)
+      if (!aspectRatio && width && height) aspectRatio = nearestAspectRatio(width, height)
       if (!reference?.dataBase64) throw badRequest('ai_bad_request', 'A reference image is required.')
       if (!SUPPORTED_INPUT_TYPES.includes(reference.mimeType)) {
         throw badRequest('ai_bad_image', `Reference images must be ${SUPPORTED_INPUT_TYPES.join(', ')}.`)

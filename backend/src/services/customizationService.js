@@ -19,6 +19,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import sharp from 'sharp'
 import { badRequest, forbidden, notFound, unauthorized, unavailable } from '../lib/errors.js'
 import { applyInstruction, buildPrompt, describeSpec, emptySpec } from '../lib/customizationSpec.js'
+import { applyExactText } from '../lib/embroideryText.js'
 
 /** An unclaimed guest design is kept this long, then swept with its preview. */
 const GUEST_EXPIRY_DAYS = 30
@@ -80,6 +81,11 @@ export function createCustomizationService({ provider, storefront, loadReference
   }
   let day = new Date(now()).toISOString().slice(0, 10)
   let dailyUsed = 0
+  /** AI_CUSTOMER_DAILY_LIMIT=0 / "unlimited": the daily cap stops rejecting requests. The
+   *  provider's own quota, rate limits and billing are untouched and still apply. */
+  const dailyUnlimited = !Number.isFinite(dailyLimit)
+  /** Infinity would serialise to null, so unlimited is reported explicitly. */
+  const dailyBudget = () => ({ used: dailyUsed, max: dailyUnlimited ? null : dailyLimit, unlimited: dailyUnlimited })
 
   function rollDay() {
     const today = new Date(now()).toISOString().slice(0, 10)
@@ -127,6 +133,9 @@ export function createCustomizationService({ provider, storefront, loadReference
     revisions: { used: s.revisionsUsed, max: s.maxRevisions, remaining: Math.max(0, s.maxRevisions - s.revisionsUsed) },
     approved: s.approved,
     hasPreview: Boolean(s.preview),
+    // The requested text is composited from the spec, so what is shown always matches it exactly.
+    exactText: s.spec?.text ?? null,
+    exactTextApplied: Boolean(s.textApplied),
     originalImage: s.originalRef,
     surcharge: s.surcharge,
     // Set once the design is approved and saved. This is what a cart line carries.
@@ -260,8 +269,10 @@ export function createCustomizationService({ provider, storefront, loadReference
         s.originalRef = ref.ref ?? s.originalRef
         s.originalDims = ref.dims
       } else {
-        referenceBuffer = s.preview.buffer
-        dims = s.originalDims ?? (await sharp(s.preview.buffer).metadata())
+        // Iterate on the model's own output, NOT the version carrying the composited text:
+        // feeding rendered letters back in makes the model redraw (and mangle) them.
+        referenceBuffer = (s.previewClean ?? s.preview).buffer
+        dims = s.originalDims ?? (await sharp(referenceBuffer).metadata())
       }
       const { width, height } = outputSize(dims?.width, dims?.height)
 
@@ -270,12 +281,23 @@ export function createCustomizationService({ provider, storefront, loadReference
       // Only a success consumes either budget.
       s.revisionsUsed += 1
       dailyUsed += 1
-      s.preview = { buffer: Buffer.from(result.image.dataBase64, 'base64'), mimeType: result.image.mimeType, at: now() }
+      const generated = Buffer.from(result.image.dataBase64, 'base64')
+      s.previewClean = { buffer: generated, mimeType: result.image.mimeType, at: now() }
+      // The customer's characters are applied here, not by the model. An image model
+      // rewrites, misspells and (in Arabic) disjoins text; the spec is the source of truth.
+      const stamped = await applyExactText(generated, s.spec, { logger })
+      s.textApplied = stamped.applied
+      s.textAppliedReason = stamped.reason ?? null
+      if (s.spec.text && !stamped.applied) {
+        // Never present a preview whose name we could not guarantee.
+        throw unavailable('exact_text_failed', 'Your preview could not be prepared with the exact name you asked for. Please try again.')
+      }
+      s.preview = { buffer: stamped.buffer, mimeType: result.image.mimeType, at: now() }
       s.turns = [...s.turns, { role: 'customer', text, at: now() }, { role: 'studio', text: describeSpec(s.spec), at: now() }].slice(-MAX_TURNS_KEPT)
       s.lastAt = now()
 
       logger?.info?.('customization: revision', { session: s.id, product: s.productId, used: s.revisionsUsed, dailyUsed, ms: result.ms })
-      return { ...publicView(s), ms: result.ms, daily: { used: dailyUsed, max: dailyLimit } }
+      return { ...publicView(s), ms: result.ms, daily: dailyBudget() }
     },
 
     /**
@@ -317,7 +339,9 @@ export function createCustomizationService({ provider, storefront, loadReference
         preview_path: previewPath,
         // Recorded for provenance. place_order recomputes the charge from store settings.
         surcharge: s.surcharge ?? 0,
-        provider: provider.name ?? '',
+        // Providers expose `id` ('gemini' / 'cloudflare'); `name` does not exist, so this used to
+        // save an empty string and the Admin could not tell which service made a design.
+        provider: provider.id ?? '',
         model: provider.model ?? '',
         approved_at: new Date(now()).toISOString(),
       })
@@ -405,7 +429,7 @@ export function createCustomizationService({ provider, storefront, loadReference
     stats() {
       sweep()
       rollDay()
-      return { sessions: sessions.size, daily: { used: dailyUsed, max: dailyLimit, day } }
+      return { sessions: sessions.size, daily: { ...dailyBudget(), day } }
     },
   }
 }

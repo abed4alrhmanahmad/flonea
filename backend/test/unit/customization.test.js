@@ -125,14 +125,19 @@ describe('customization spec', () => {
     assert.ok(spec.notes.some((n) => /grandmother/.test(n)))
   })
 
-  test('the prompt carries the whole design, not just the latest sentence', () => {
-    let spec = applyInstruction(emptySpec(product), 'initials AA in gold script lower-right')
+  test('the prompt carries the whole design, but never the customer\u2019s text', () => {
+    const spec = applyInstruction(emptySpec(product), 'initials AA in gold script lower-right')
     const prompt = buildPrompt({ product, spec, instruction: 'make it smaller', isFirstTurn: false })
     assert.ok(prompt.includes('already carries'), 'a follow-up must tell the model what is already there')
-    assert.ok(prompt.includes('AA') && prompt.includes('gold'))
+    assert.ok(prompt.includes('gold'), 'the design itself is still described')
     assert.ok(prompt.includes('Keep the product itself unchanged'))
-    assert.ok(prompt.includes('character for character'))
-    assert.ok(describeSpec(spec).includes('“AA”'))
+    // The model must NOT be told the characters: it misspells them (and disjoins Arabic), which is
+    // how a requested name came back wrong. They are composited afterwards from the spec.
+    assert.ok(!prompt.includes('AA'), 'the requested text must not reach the image model')
+    assert.ok(/Do not write, letter or spell any text/.test(prompt), 'the model is told to leave the area clear')
+    // The spec and the human-facing summary still hold the exact text.
+    assert.equal(spec.text, 'AA')
+    assert.ok(describeSpec(spec).includes('\u201cAA\u201d'))
   })
 
   test('text is capped to the product limit', () => {
@@ -200,7 +205,8 @@ describe('customization sessions', () => {
     assert.equal(after.spec.threadColor, 'dark-green')
     assert.equal(after.spec.size, 'small')
     assert.equal(after.turns.length, 4, 'both turns are kept in the transcript')
-    assert.ok(provider.lastArgs.instruction.includes('AA'), 'the follow-up prompt still names the design')
+    assert.ok(!provider.lastArgs.instruction.includes('AA'), 'the follow-up must not hand the text to the model')
+    assert.ok(provider.lastArgs.instruction.includes('dark green'), 'but it still describes the design')
     assert.equal(provider.calls, 2)
   })
 
@@ -270,6 +276,9 @@ describe('customization sessions', () => {
     assert.ok(row.approved_at, 'approved_at is stamped')
     assert.ok(row.expires_at, 'an unclaimed guest design expires')
     assert.equal(row.customer_id, undefined, 'a guest design has no customer yet')
+    // The Admin must be able to tell which service made the design.
+    assert.equal(row.provider, 'stub', 'the provider id is recorded (was empty: provider.name does not exist)')
+    assert.equal(row.model, 'stub-model', 'the model is recorded')
 
     // The raw token must never be stored - only its SHA-256 digest.
     assert.match(row.guest_token_hash, /^[0-9a-f]{64}$/)

@@ -59,3 +59,6 @@
 .cz__spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: cz-spin 0.8s linear infinite; vertical-align: -2px; margin-right: 0.4rem; }
 @keyframes cz-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .cz__spinner { animation-duration: 3s; } }
+
+/* The provider's own explanation, shown under the friendly message in development only. */
+.cz__notice-detail { display: block; margin-top: 0.35rem; font-size: 0.8125rem; opacity: 0.85; overflow-wrap: anywhere; }

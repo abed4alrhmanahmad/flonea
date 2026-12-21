@@ -72,7 +72,11 @@ export default function AiStudioTestPage() {
 
       <DemoNote tone={remaining === 0 ? 'warn' : 'info'}>
         {status
-          ? `Provider: ${provider} (${providerInfo?.configured ? `configured · ${providerInfo.model}` : 'NOT configured'}). Test generations used ${status.generations.used}/${status.generations.max} — ${status.generations.remaining} remaining. The limit is enforced by the server.`
+          ? `Provider: ${provider} (${providerInfo?.configured ? `configured · ${providerInfo.model}` : 'NOT configured'}). ${
+              status.generations.unlimited
+                ? `Test generations used ${status.generations.used} — no local cap (the provider's own quota and billing still apply).`
+                : `Test generations used ${status.generations.used}/${status.generations.max} — ${status.generations.remaining} remaining. The limit is enforced by the server.`
+            }`
           : 'Checking provider status…'}
       </DemoNote>
 

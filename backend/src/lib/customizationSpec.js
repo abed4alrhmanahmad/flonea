@@ -58,12 +58,43 @@ export const TYPES = [
 const first = (list, text) => list.find((o) => o.match.test(text)) ?? null
 
 /** Pulls the text to stitch out of quotes, or an "initials XX" / "name Sarah" phrase. */
+/**
+ * Words that follow the name rather than belong to it ("name Lina in gold" -> "Lina").
+ * Arabic included, because the trigger words below accept Arabic requests too.
+ */
+// Two patterns, because \b is defined on [A-Za-z0-9_] and so never matches at an Arabic word edge —
+// Arabic stopwords have to be delimited by whitespace/end instead.
+const TRAILING_STOPWORDS_LATIN =
+  /\s+(instead|please|on|in|at|to|with|using|for|and|the|a|an|centred|centered|colou?r|thread|font|style|size)\b[\s\S]*$/iu
+const TRAILING_STOPWORDS_ARABIC =
+  /\s+(بخط|بلون|على|في|من|مع|اللون|خط|حجم|رجاء|فضلك|وسط|صغير|كبير)(\s[\s\S]*)?$/u
+/** A second trigger word inside the capture ("اكتب اسم محمد" -> drop "اسم"). */
+const LEADING_TRIGGER = /^(?:initials?|names?|word|text|letters?|اسم|الاسم|كلمة|نص)\s+/iu
+
+/**
+ * Pulls the text to stitch out of the instruction: quoted text, or an
+ * "initials XX" / "name Sarah" / "اسم عبد" phrase.
+ *
+ * SCRIPT-NEUTRAL ON PURPOSE. This used to match `[A-Za-z]` only, so an unquoted Arabic name was
+ * never captured: spec.text stayed null, the prompt carried no exact-text instruction, and the
+ * image model invented a name of its own — which is exactly how "عبد" came back as something else.
+ * Any letter in any script is accepted now, and the customer's characters are never altered.
+ */
 export function extractText(instruction) {
-  const quoted = instruction.match(/["“”'‘’]([^"“”'‘’]{1,40})["“”'‘’]/)
-  if (quoted) return quoted[1].trim()
-  const named = instruction.match(/\b(?:initials?|name|word|text|letters?)\s+(?:to\s+)?([A-Za-z][A-Za-z .'-]{0,39})/i)
-  if (named) return named[1].trim().replace(/\s+(instead|please|on|in|at|to)\b.*$/i, '').trim()
-  return null
+  const quoted = instruction.match(/["“”'‘’«»]([^"“”'‘’«»]{1,40})["“”'‘’«»]/u)
+  if (quoted) return quoted[1].trim() || null
+
+  // \p{L} letters, \p{M} combining marks (Arabic diacritics), plus spaces and name punctuation.
+  const named = instruction.match(
+    /(?:initials?|names?|word|text|letters?|اسم|الاسم|كلمة|نص|اكتب|أكتب)\s*[:：]?\s*(?:to\s+|is\s+)?([\p{L}\p{M}][\p{L}\p{M} .'’-]{0,39})/iu,
+  )
+  if (!named) return null
+  const cleaned = named[1]
+    .replace(LEADING_TRIGGER, '')
+    .replace(TRAILING_STOPWORDS_LATIN, '')
+    .replace(TRAILING_STOPWORDS_ARABIC, '')
+    .trim()
+  return cleaned || null
 }
 
 export const emptySpec = (product) => ({
@@ -110,10 +141,16 @@ export function applyInstruction(spec, instruction, limits = {}) {
 
 const labelOf = (list, id) => list.find((o) => o.id === id)?.label ?? id
 
-/** Human-readable summary of the spec — shown to the customer and to the admin on the order. */
-export function describeSpec(spec) {
+/**
+ * Human-readable summary of the spec — shown to the customer and to the admin on the order.
+ *
+ * `includeText` separates the two audiences, which is the point: people must always see the exact
+ * requested name (that is the record production works from), while the IMAGE MODEL must not be told
+ * it at all, or it will try to spell it and get it wrong. buildPrompt passes includeText: false.
+ */
+export function describeSpec(spec, { includeText = true } = {}) {
   const bits = []
-  if (spec.text) bits.push(`“${spec.text}”`)
+  if (includeText && spec.text) bits.push(`“${spec.text}”`)
   bits.push(labelOf(TYPES, spec.type))
   if (spec.threadColor) bits.push(`in ${labelOf(THREAD_COLORS, spec.threadColor)} thread`)
   if (spec.font) bits.push(`${labelOf(FONTS, spec.font)} style`)
@@ -126,19 +163,40 @@ export function describeSpec(spec) {
  * Builds the image instruction from the WHOLE spec plus the newest sentence, so the model is told
  * the complete current design every turn rather than just the latest delta.
  */
+/**
+ * Removes the requested name from a sentence shown to the image model, so a follow-up such as
+ * "make عبد bigger" does not hand the characters back to it. The customer's own wording is kept in
+ * the transcript and the spec; only the model's copy is redacted.
+ */
+export function redactText(sentence, text) {
+  if (!text) return sentence
+  const escaped = String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return String(sentence).replace(new RegExp(escaped, 'gu'), 'the requested text').trim()
+}
+
 export function buildPrompt({ product, spec, instruction, isFirstTurn }) {
   const kind = product.category || 'bedding product'
-  const design = describeSpec(spec)
+  // No text in the model's description: the exact characters are composited afterwards.
+  const design = describeSpec(spec, { includeText: false })
   const lines = [
     `This is a photograph of an existing product: ${product.name} (${kind}).`,
     isFirstTurn
       ? `Add this customization to it: ${design}.`
-      : `The product already carries this customization: ${design}. Apply this change: ${instruction}.`,
+      : `The product already carries this customization: ${design}. Apply this change: ${redactText(instruction, spec.text)}.`,
     'Keep the product itself unchanged: same shape, fabric, texture, colour, folds, lighting, shadows, camera angle and background.',
     'Do not restyle, re-render or replace the product, and do not add any other object.',
     'The customization must look physically applied to the fabric, following its folds and lighting.',
   ]
-  if (spec.text) lines.push(`Reproduce the text exactly as written, spelled character for character: ${spec.text}`)
+  // The model is NOT asked to write the text. It rewrites, misspells and invents names, and with
+  // Arabic it also breaks cursive joining and right-to-left order — which is how a request for
+  // "عبد" came back as a different name. The exact characters are composited afterwards from the
+  // spec (lib/embroideryText.js), so here the model is asked to leave that area clear instead.
+  if (spec.text) {
+    lines.push(
+      'Do not write, letter or spell any text, name, monogram or lettering in the image.',
+      `Leave the ${labelOf(PLACEMENTS, spec.placement) || 'centre'} area clean and unmarked, ready for stitching to be added there.`,
+    )
+  }
   if (spec.notes?.length) lines.push(`Also respect: ${spec.notes.join('; ')}`)
   return lines.join(' ')
 }

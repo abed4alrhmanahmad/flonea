@@ -53,6 +53,20 @@ function Studio({ product }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [errorDetail, setErrorDetail] = useState(null)
+
+  /**
+   * Shows the customer-safe message, and in DEVELOPMENT also the provider's own explanation.
+   *
+   * The backend already sends this as `error.detail` (e.g. Google's "limit: 0 requests per day on
+   * Free Tier"), and ApiError carries it — this page used to render only `e.message`, so the one
+   * sentence that says WHY a generation failed never reached anyone. It stays dev-only because the
+   * detail is written for operators, not shoppers.
+   */
+  function showError(e) {
+    setError(typeof e === 'string' ? e : e?.message ?? 'Something went wrong. Please try again.')
+    setErrorDetail(import.meta.env.DEV ? (e?.details?.detail ?? null) : null)
+  }
   const chatRef = useRef(null)
   const previewRef = useRef(null)
 
@@ -83,7 +97,7 @@ function Studio({ product }) {
           clearSession(product.id) // expired or not ours — start fresh, say so quietly
         }
       } catch (e) {
-        if (alive) setError(e.message)
+        if (alive) showError(e)
       }
     })()
     return () => { alive = false }
@@ -100,6 +114,7 @@ function Studio({ product }) {
     if (!canSend) return
     setBusy(true)
     setError(null)
+    setErrorDetail(null)
     const text = message.trim()
     try {
       let active = session
@@ -114,7 +129,7 @@ function Studio({ product }) {
       setMessage('')
       setPreview(await fetchPreviewObjectUrl(active.sessionId, active.secret))
     } catch (e) {
-      setError(e.message)
+      showError(e)
     } finally {
       setBusy(false)
     }
@@ -124,6 +139,7 @@ function Studio({ product }) {
     if (!session?.hasPreview || busy) return
     setBusy(true)
     setError(null)
+    setErrorDetail(null)
     try {
       const approved = await customizationApi.approve(session.sessionId, session.secret)
       // The SAVED design's id, not the in-memory session id: this is what checkout validates and
@@ -154,12 +170,12 @@ function Studio({ product }) {
           thumb,
         },
       })
-      if (result.error) { setError(result.error); return }
+      if (result.error) { showError(result.error); return }
       clearSession(product.id)
       notify({ title: 'Customized item added to your cart', message: approved.summary, action: { label: 'View cart', to: '/cart' } })
       navigate('/cart')
     } catch (e) {
-      setError(e.message)
+      showError(e)
     } finally {
       setBusy(false)
     }
@@ -230,7 +246,12 @@ function Studio({ product }) {
             {busy && <div className="cz__msg cz__msg--studio"><span className="cz__spinner" />Working on it…</div>}
           </div>
 
-          {error && <p className="cz__notice cz__notice--error" role="alert" style={{ marginTop: 'var(--space-3)' }}>{error}</p>}
+          {error && (
+            <p className="cz__notice cz__notice--error" role="alert" style={{ marginTop: 'var(--space-3)' }}>
+              {error}
+              {errorDetail && <span className="cz__notice-detail">{errorDetail}</span>}
+            </p>
+          )}
           {session?.approved && <p className="cz__notice" style={{ marginTop: 'var(--space-3)' }}>This design is approved and locked.</p>}
 
           <div className="cz__composer">

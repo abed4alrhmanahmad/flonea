@@ -73,12 +73,26 @@ export function createAiStudioService({ providers, defaultProvider, storefront, 
     return provider
   }
 
-  /** Hard cap, checked before any paid call. */
+  /** True when the local counter is switched off (AI_MAX_GENERATIONS=0 / "unlimited"). */
+  const unlimited = !Number.isFinite(maxGenerations)
+
+  /**
+   * The local budget, checked before any paid call. When unlimited, this never rejects — but the
+   * provider's own quota, rate limits and billing are untouched and still apply.
+   */
   function assertBudget() {
     if (used >= maxGenerations) {
       throw forbidden('ai_test_limit_reached', `Test limit reached: ${used}/${maxGenerations} generations used. Restart the server to reset.`)
     }
   }
+
+  /** JSON-safe: Infinity would serialise to null, so unlimited is reported explicitly. */
+  const budget = () => ({
+    used,
+    max: unlimited ? null : maxGenerations,
+    remaining: unlimited ? null : Math.max(0, maxGenerations - used),
+    unlimited,
+  })
 
   /** Downloads a product photo once. Returns both encodings so any provider can use it. */
   async function loadReference(url) {
@@ -113,7 +127,7 @@ export function createAiStudioService({ providers, defaultProvider, storefront, 
       return {
         defaultProvider,
         providers: Object.fromEntries(Object.entries(providers).map(([id, p]) => [id, { configured: p.isConfigured, model: p.model }])),
-        generations: { used, max: maxGenerations, remaining: Math.max(0, maxGenerations - used) },
+        generations: budget(),
       }
     },
 
@@ -135,12 +149,12 @@ export function createAiStudioService({ providers, defaultProvider, storefront, 
       const result = await provider.editImage({ instruction, reference, imageSize })
 
       used += 1 // only a SUCCESSFUL generation consumes the budget
-      logger?.info?.('ai studio: customize', { provider: provider.id, product: product.id, model: result.model, ms: result.ms, used, max: maxGenerations })
+      logger?.info?.('ai studio: customize', { provider: provider.id, product: product.id, model: result.model, ms: result.ms, used, max: unlimited ? 'unlimited' : maxGenerations })
       return {
         product: { id: product.id, name: product.name, referenceUrl: url },
         provider: provider.id,
         instruction,
-        generations: { used, max: maxGenerations, remaining: Math.max(0, maxGenerations - used) },
+        generations: budget(),
         ...result,
       }
     },

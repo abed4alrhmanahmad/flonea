@@ -32,6 +32,19 @@ const logger = createLogger({ json: config.isProduction })
 const gateway = createGateway(config.supabase)
 const authApi = createAuthApi(config.supabase)
 const cloudflareProvider = createCloudflareImageProvider({ accountId: config.ai.cloudflareAccountId, apiToken: config.ai.cloudflareApiToken, model: config.ai.cloudflareImageModel })
+const geminiProvider = createGeminiImageProvider({ apiKey: config.ai.geminiApiKey, model: config.ai.geminiImageModel })
+const imageProviders = { gemini: geminiProvider, cloudflare: cloudflareProvider }
+
+/**
+ * The provider used when a request does not name one. AI_DEFAULT_PROVIDER decides; with it unset the
+ * historical behaviour is kept (Cloudflare when configured, else Gemini).
+ *
+ * There is deliberately NO FALLBACK: whichever provider this resolves to is the only one the
+ * customer journey uses, and if it fails the request fails with that provider's real error. Silently
+ * retrying on the other one would hide quota and billing problems and spend money twice.
+ */
+const defaultProviderId = config.ai.defaultProvider || (config.ai.cloudflareApiToken ? 'cloudflare' : 'gemini')
+const customerProvider = imageProviders[defaultProviderId]
 const storefront = createStorefrontService({ gateway, cacheMs: config.storefrontCacheMs, staleMs: config.storefrontStaleMs, logger })
 const services = {
   storefront,
@@ -46,7 +59,8 @@ const services = {
   // every generating call refuses until GEMINI_API_KEY is set.
   // Customer-facing AI customization (public, no account). Shares the verified Cloudflare provider.
   customization: createCustomizationService({
-    provider: cloudflareProvider,
+    // The resolved provider (AI_DEFAULT_PROVIDER). Was hardwired to Cloudflare.
+    provider: customerProvider,
     storefront,
     loadReference: createReferenceLoader({
       storefront,
@@ -64,11 +78,8 @@ const services = {
     logger,
   }),
   aiStudio: createAiStudioService({
-    providers: {
-      gemini: createGeminiImageProvider({ apiKey: config.ai.geminiApiKey, model: config.ai.geminiImageModel }),
-      cloudflare: cloudflareProvider,
-    },
-    defaultProvider: config.ai.cloudflareApiToken ? 'cloudflare' : 'gemini',
+    providers: imageProviders,
+    defaultProvider: defaultProviderId,
     storefront,
     siteUrl: config.publicSiteUrl || (config.isProduction ? '' : 'http://127.0.0.1:5173'),
     storageUrl: config.supabase.url,
@@ -82,7 +93,9 @@ const server = app.listen(config.port, config.host, () => {
   logger.info(`FLONEA API listening on http://${config.host}:${config.port}/api`, {
     env: config.nodeEnv,
     checkout: config.checkoutEnabled ? 'enabled' : 'disabled (no SUPABASE_SECRET_KEY)',
-    aiStudio: config.aiStudioEnabled ? `enabled (${config.ai.geminiImageModel})` : 'disabled (no GEMINI_API_KEY)',
+    aiProvider: config.aiStudioEnabled
+      ? `${defaultProviderId} (${customerProvider?.model}) · configured=${customerProvider?.isConfigured}`
+      : 'disabled (no provider credentials)',
     allowedOrigins: config.allowedOrigins.length,
   })
 })

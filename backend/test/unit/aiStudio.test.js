@@ -6,9 +6,11 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import { createGeminiImageProvider, extractImage, GEMINI_ENDPOINT, API_REVISION, DEFAULT_IMAGE_MODEL } from '../../src/lib/imageProvider/gemini.js'
+import { createGeminiImageProvider, extractImage, normalizeReference, nearestAspectRatio, GEMINI_ENDPOINT, API_REVISION, DEFAULT_IMAGE_MODEL } from '../../src/lib/imageProvider/gemini.js'
 import { createCloudflareImageProvider, prepareReference, CF_IMAGE_MODEL, MAX_REFERENCE_EDGE } from '../../src/lib/imageProvider/cloudflare.js'
 import { createAiStudioService, buildInstruction, resolveImageUrl, isAllowedReferenceUrl } from '../../src/services/aiStudioService.js'
+import { loadConfig } from '../../src/config.js'
+import { HttpError } from '../../src/lib/errors.js'
 
 const KEY = 'test-key-not-a-real-credential'
 const ACCOUNT = 'test-account-id'
@@ -246,5 +248,202 @@ describe('AI Studio service', () => {
     assert.equal(status.providers.cloudflare.model, CF_IMAGE_MODEL)
     const s = JSON.stringify(status)
     assert.ok(!s.includes(KEY) && !s.includes(TOKEN) && !s.includes(ACCOUNT), 'status must not leak credentials')
+  })
+})
+
+describe('generation budget: configurable and unlimited', () => {
+  const product = { id: 'cloud-pillow', slug: 'cloud-pillow', name: 'Cloud Pillow', category: 'pillows', images: ['pillowStack'] }
+  const storefront = { getStorefront: async () => ({ products: [product] }) }
+  const siteUrl = 'https://flonea.example'
+  const storageUrl = 'https://proj.supabase.co'
+  const stubProvider = (id = 'cloudflare') => ({
+    id, model: 'test-model', isConfigured: true, calls: 0,
+    async editImage() { this.calls += 1; return { interactionId: null, image: { mimeType: 'image/png', dataBase64: 'OUT' }, text: '', model: 'test-model', usage: null, ms: 5 } },
+  })
+  const imgFetch = async () => ({ ok: true, status: 200, headers: new Map([['content-type', 'image/jpeg']]), arrayBuffer: async () => Buffer.from('jpegbytes') })
+
+  const base = {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+  }
+
+  test('the default is still a cap of 2 — unlimited is opt-in', () => {
+    assert.equal(loadConfig({ ...base }).ai.maxGenerations, 2)
+    assert.equal(loadConfig({ ...base }).ai.customerDailyLimit, 25)
+  })
+
+  test('an explicit number is honoured', () => {
+    assert.equal(loadConfig({ ...base, AI_MAX_GENERATIONS: '7' }).ai.maxGenerations, 7)
+    assert.equal(loadConfig({ ...base, AI_CUSTOMER_DAILY_LIMIT: '500' }).ai.customerDailyLimit, 500)
+  })
+
+  test('0 and "unlimited" both mean no local cap', () => {
+    for (const value of ['0', 'unlimited', 'UNLIMITED']) {
+      assert.equal(loadConfig({ ...base, AI_MAX_GENERATIONS: value }).ai.maxGenerations, Infinity, value)
+      assert.equal(loadConfig({ ...base, AI_CUSTOMER_DAILY_LIMIT: value }).ai.customerDailyLimit, Infinity, value)
+    }
+  })
+
+  test('unlimited is REFUSED in production, so a stray 0 cannot uncap a public server', () => {
+    assert.throws(
+      () => loadConfig({ ...base, NODE_ENV: 'production', ALLOWED_ORIGINS: 'https://x.example', AI_MAX_GENERATIONS: '0' }),
+      /AI_MAX_GENERATIONS cannot be unlimited in production/,
+    )
+    assert.throws(
+      () => loadConfig({ ...base, NODE_ENV: 'production', ALLOWED_ORIGINS: 'https://x.example', AI_CUSTOMER_DAILY_LIMIT: 'unlimited' }),
+      /AI_CUSTOMER_DAILY_LIMIT cannot be unlimited in production/,
+    )
+  })
+
+  test('nonsense values are rejected, not silently treated as unlimited', () => {
+    for (const bad of ['abc', '-1', '2.5', '9999']) {
+      assert.throws(() => loadConfig({ ...base, AI_MAX_GENERATIONS: bad }), /AI_MAX_GENERATIONS must be/, bad)
+    }
+  })
+
+  test('AI_DEFAULT_PROVIDER selects the default provider, and is validated', () => {
+    assert.equal(loadConfig({ ...base }).ai.defaultProvider, '', 'unset keeps the historical behaviour')
+    assert.equal(loadConfig({ ...base, AI_DEFAULT_PROVIDER: 'gemini' }).ai.defaultProvider, 'gemini')
+    assert.equal(loadConfig({ ...base, AI_DEFAULT_PROVIDER: 'GEMINI' }).ai.defaultProvider, 'gemini', 'case-insensitive')
+    assert.throws(() => loadConfig({ ...base, AI_DEFAULT_PROVIDER: 'openai' }), /AI_DEFAULT_PROVIDER must be/)
+  })
+
+  test('the default provider is used when a request names none, with NO fallback on failure', async () => {
+    const gemini = stubProvider('gemini')
+    const cloudflare = stubProvider('cloudflare')
+    const service = createAiStudioService({
+      providers: { gemini, cloudflare }, defaultProvider: 'gemini',
+      storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: Infinity,
+    })
+    const res = await service.customize({ productId: 'cloud-pillow', request: 'x' })
+    assert.equal(res.provider, 'gemini', 'the response reports the provider actually used')
+    assert.equal(gemini.calls, 1)
+    assert.equal(cloudflare.calls, 0, 'the other provider must not be touched')
+
+    // A failing default must NOT silently fall back to the other provider.
+    const angry = { id: 'gemini', model: 'g', isConfigured: true, calls: 0,
+      async editImage() { this.calls += 1; throw new HttpError(429, 'ai_rate_limited', 'Google says no.') } }
+    const noFallback = createAiStudioService({
+      providers: { gemini: angry, cloudflare }, defaultProvider: 'gemini',
+      storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: Infinity,
+    })
+    await assert.rejects(() => noFallback.customize({ productId: 'cloud-pillow', request: 'x' }), (e) => e.code === 'ai_rate_limited')
+    assert.equal(cloudflare.calls, 0, 'a Gemini failure must never spend money on Cloudflare')
+  })
+
+  test('a request can still name a provider explicitly, overriding the default', async () => {
+    const gemini = stubProvider('gemini')
+    const cloudflare = stubProvider('cloudflare')
+    const service = createAiStudioService({
+      providers: { gemini, cloudflare }, defaultProvider: 'gemini',
+      storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: Infinity,
+    })
+    const res = await service.customize({ productId: 'cloud-pillow', request: 'x', provider: 'cloudflare' })
+    assert.equal(res.provider, 'cloudflare')
+    assert.equal(gemini.calls, 0)
+  })
+
+  test('with a cap, the service still refuses past the budget', async () => {
+    const provider = stubProvider('cloudflare')
+    const service = createAiStudioService({
+      providers: { cloudflare: provider }, defaultProvider: 'cloudflare',
+      storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: 1,
+    })
+    await service.customize({ productId: 'cloud-pillow', request: 'one' })
+    await assert.rejects(
+      () => service.customize({ productId: 'cloud-pillow', request: 'two' }),
+      (e) => e.code === 'ai_test_limit_reached',
+    )
+    assert.equal(provider.calls, 1, 'the provider must not be called past the cap')
+  })
+
+  test('unlimited: the counter never rejects, and the status says so', async () => {
+    const provider = stubProvider('cloudflare')
+    const service = createAiStudioService({
+      providers: { cloudflare: provider }, defaultProvider: 'cloudflare',
+      storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: Infinity,
+    })
+    for (let i = 0; i < 12; i += 1) await service.customize({ productId: 'cloud-pillow', request: 'go ' + i })
+    assert.equal(provider.calls, 12, 'every request reached the provider')
+
+    const status = service.status()
+    assert.equal(status.generations.unlimited, true)
+    assert.equal(status.generations.used, 12, 'usage is still counted for visibility')
+    assert.equal(status.generations.max, null, 'JSON-safe: never Infinity')
+    assert.equal(status.generations.remaining, null)
+    assert.equal(JSON.parse(JSON.stringify(status)).generations.max, null, 'survives serialisation')
+  })
+
+  test('unlimited does NOT weaken provider errors: a 429 still surfaces', async () => {
+    const angry = {
+      id: 'cloudflare', model: 'm', isConfigured: true, calls: 0,
+      async editImage() { this.calls += 1; throw new HttpError(429, 'ai_rate_limited', 'Provider says no.') },
+    }
+    const service = createAiStudioService({
+      providers: { cloudflare: angry }, defaultProvider: 'cloudflare',
+      storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: Infinity,
+    })
+    await assert.rejects(() => service.customize({ productId: 'cloud-pillow', request: 'x' }), (e) => e.code === 'ai_rate_limited')
+    assert.equal(service.status().generations.used, 0, 'a failed call consumes nothing')
+  })
+
+  test('unlimited does not change the default provider or bypass "not configured"', async () => {
+    const service = createAiStudioService({
+      providers: { cloudflare: stubProvider('cloudflare'), gemini: { id: 'gemini', model: 'g', isConfigured: false, calls: 0, async editImage() { this.calls += 1 } } },
+      defaultProvider: 'cloudflare', storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: Infinity,
+    })
+    assert.equal(service.status().defaultProvider, 'cloudflare')
+    await assert.rejects(
+      () => service.customize({ productId: 'cloud-pillow', request: 'x', provider: 'gemini' }),
+      (e) => e.code === 'ai_not_configured',
+    )
+  })
+})
+
+
+describe('Gemini accepts both reference dialects', () => {
+  test('a raw buffer is sniffed and base64-encoded; the admin dialect passes through', async () => {
+    const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#ccc' } }).png().toBuffer()
+    const fromBuffer = await normalizeReference({ buffer: png })
+    assert.equal(fromBuffer.mimeType, 'image/png', 'the real type is detected, not assumed')
+    assert.ok(fromBuffer.dataBase64.length > 0)
+
+    const jpeg = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#ccc' } }).jpeg().toBuffer()
+    assert.equal((await normalizeReference({ buffer: jpeg })).mimeType, 'image/jpeg')
+
+    const untouched = await normalizeReference({ dataBase64: 'AAA', mimeType: 'image/jpeg' })
+    assert.equal(untouched.dataBase64, 'AAA')
+  })
+
+  test('an unsupported image type is refused before any request is made', async () => {
+    const gif = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ccc' } }).gif().toBuffer()
+    await assert.rejects(() => normalizeReference({ buffer: gif }), (e) => e.code === 'ai_bad_image')
+  })
+
+  test('width/height become the nearest supported aspect ratio', () => {
+    assert.equal(nearestAspectRatio(1536, 1024), '3:2')
+    assert.equal(nearestAspectRatio(1024, 1536), '2:3')
+    assert.equal(nearestAspectRatio(1000, 1000), '1:1')
+    assert.equal(nearestAspectRatio(1920, 1080), '16:9')
+    assert.equal(nearestAspectRatio(0, 0), undefined)
+  })
+
+  test('the CUSTOMER dialect ({buffer}, width, height) produces a valid Gemini request', async () => {
+    const png = await sharp({ create: { width: 1536, height: 1024, channels: 3, background: '#ccc' } }).png().toBuffer()
+    const calls = []
+    const provider = createGeminiImageProvider({
+      apiKey: 'test-key',
+      fetchImpl: async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return ok(geminiReply('IMG')) },
+    })
+    // This is exactly how customizationService calls it - it used to throw 'A reference image is required.'
+    const res = await provider.editImage({ instruction: 'add initials AA', reference: { buffer: png }, width: 1536, height: 1024 })
+    assert.equal(res.image.dataBase64, 'IMG')
+    const body = calls[0].body
+    const imagePart = body.input.find((i) => i.type === 'image')
+    assert.ok(imagePart, 'the reference image is actually sent to Gemini')
+    assert.equal(imagePart.mime_type, 'image/png')
+    assert.ok(imagePart.data.length > 100, 'the image bytes are included, not a placeholder')
+    assert.equal(body.response_format.aspect_ratio, '3:2', 'framing is preserved')
+    assert.equal(body.response_format.mime_type, 'image/jpeg')
   })
 })
