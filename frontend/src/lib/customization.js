@@ -10,6 +10,10 @@
  */
 import { request } from './api.js'
 
+// The API origin (VITE_API_URL, e.g. https://api.flonea.example), read the same way as lib/api.js.
+// Empty means the same origin as the website (local development, where Vite proxies /api).
+const API_ORIGIN = String(import.meta.env?.VITE_API_URL ?? '').replace(/\/+$/, '')
+
 const KEY = (productId) => `flonea:customization:${productId}`
 
 export function loadSession(productId) {
@@ -85,7 +89,7 @@ export const customizationApi = {
   send: (sessionId, secret, message) =>
     request(`/customization/sessions/${sessionId}/messages`, withSecret(secret, { method: 'POST', body: { message }, timeoutMs: 180000 })),
   approve: (sessionId, secret) => request(`/customization/sessions/${sessionId}/approve`, withSecret(secret, { method: 'POST' })),
-  previewUrl: (sessionId) => `/api/customization/sessions/${sessionId}/preview`,
+  previewUrl: (sessionId) => `${API_ORIGIN}/api/customization/sessions/${sessionId}/preview`,
 
   /** Links a guest design to the signed-in account. Needs the customer's access token. */
   claim: (customizationId, guestToken, token) =>

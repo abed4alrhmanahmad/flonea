@@ -30,8 +30,9 @@ export function createApp({ config, services, logger, rateLimits = createRateLim
       // Requests without an Origin header (server-to-server, curl) are not browser cross-origin calls.
       origin: (origin, done) => done(null, !origin || config.allowedOrigins.includes(origin)),
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      // X-Customization-Secret proves ownership of a guest AI customization session.
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Customization-Secret'],
+      // X-Customization-Secret proves ownership of a guest AI customization session;
+      // X-Customization-Token authorizes the signed preview link of a saved guest design.
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Customization-Secret', 'X-Customization-Token'],
       maxAge: 600,
     }),
   )

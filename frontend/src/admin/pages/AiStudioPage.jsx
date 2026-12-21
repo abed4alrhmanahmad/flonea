@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Img from '../../components/ui/Img.jsx'
 import { useStore } from '../../store/hooks.js'
-import { adminRequest } from '../../lib/api.js'
+import { adminRequest, request } from '../../lib/api.js'
 import { useToast } from '../../context/ToastContext.jsx'
 import { Link } from 'react-router-dom'
 import '../../styles/customize.css'
@@ -45,8 +45,7 @@ export default function AiStudioPage() {
   useEffect(() => {
     if (!selectedId) return undefined
     let alive = true
-    fetch(`/api/customization/availability/${encodeURIComponent(selectedId)}`)
-      .then((r) => r.json())
+    request(`/customization/availability/${encodeURIComponent(selectedId)}`)
       .then((a) => {
         if (!alive || !a?.options) return
         setSource(a.source ?? null)
