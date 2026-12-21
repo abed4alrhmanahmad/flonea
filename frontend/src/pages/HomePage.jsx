@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, ChevronLeft, ChevronRight, Feather, Heart, Leaf, Moon, Quote, Sparkles, Sun, WashingMachine, Wind } from 'lucide-react'
 import Img from '../components/ui/Img.jsx'
@@ -8,14 +8,75 @@ import Rating from '../components/ui/Rating.jsx'
 import { useCatalog, useContent } from '../store/hooks.js'
 import { safePath } from '../lib/links.js'
 import { orderedByFlag } from '../lib/merchandising.js'
+import { heroDisplayMode } from '../lib/heroMode.js'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useFirstViewDone } from '../lib/firstView.js'
 import '../styles/home.css'
 
 const BENEFIT_ICONS = { Leaf, Wind, Feather, WashingMachine, Sparkles, Heart, Moon, Sun }
 
-function Hero({ slides }) {
+// Hero display mode (Admin → Content → Hero, lib/heroMode.js). In Video Hero mode the first shown slide's
+// words and buttons sit over a short looping film uploaded in the Admin; its photograph stays underneath
+// as the poster and fallback: it shows when the film can't play (load or decoding error, autoplay
+// refused), when the visitor asked for reduced motion, or while the film is still loading after
+// HERO_VIDEO_WAIT_MS. In Image Slideshow mode no video element exists at all.
+const HERO_VIDEO_WAIT_MS = 2500
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function HeroVideo({ src, active, onPlaying, onFail }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const video = ref.current
+    if (!video) return
+    if (!active) {
+      video.pause()
+      return
+    }
+    // React sets `muted` only as a property; some mobile browsers look for the attribute before they
+    // allow autoplay, and `defaultMuted` is what sets it.
+    video.defaultMuted = true
+    video.muted = true
+    video.play()?.catch((err) => {
+      if (err?.name !== 'AbortError') onFail() // AbortError = interrupted by pause(), not a failure
+    })
+  }, [active, onFail])
+  return (
+    <video
+      ref={ref}
+      className="hero__video"
+      src={src}
+      autoPlay
+      muted
+      loop
+      playsInline
+      preload="auto"
+      aria-hidden="true"
+      onPlaying={onPlaying}
+      onError={onFail}
+    />
+  )
+}
+
+/**
+ * `videoSrc` set = Video Hero: one slide (the first shown one) over the film, no arrows, dots or slide
+ * changes. Not set = Image Slideshow: every shown slide, and no video element. HomePage remounts this
+ * component when the mode or the video changes, so the two can never be on screen together.
+ */
+function Hero({ slides: allSlides, videoSrc = null }) {
+  const slides = videoSrc ? allSlides.slice(0, 1) : allSlides
   const [index, setIndex] = useState(0)
+  // 'pending' (film loading, photo hidden) → 'ready' (film playing); 'slow' = still loading, photo shown
+  // meanwhile; 'off' = photo only (also: no film in this mode).
+  const [video, setVideo] = useState(() => (!videoSrc || prefersReducedMotion() ? 'off' : 'pending'))
+  const videoPlaying = useCallback(() => setVideo('ready'), [])
+  const videoFailed = useCallback(() => setVideo('off'), [])
+  useEffect(() => {
+    if (video !== 'pending') return
+    const t = setTimeout(() => setVideo((v) => (v === 'pending' ? 'slow' : v)), HERO_VIDEO_WAIT_MS)
+    return () => clearTimeout(t)
+  }, [video])
   // The other slides' photos load once the first one is on screen and the first view is done (or as soon
   // as a visitor moves to them), so they don't compete with the main image. Shown slides keep theirs.
   const [firstLoaded, setFirstLoaded] = useState(false)
@@ -29,16 +90,17 @@ function Hero({ slides }) {
     setIndex(next)
   }
   return (
-    <section className="hero" aria-roledescription="carousel" aria-label="Featured">
+    <section className={`hero ${videoSrc ? 'hero--video' : ''}`} aria-roledescription={videoSrc ? undefined : 'carousel'} aria-label="Featured">
       {slides.map((slide, i) => (
         <div
           key={slide.id}
           className={`hero__slide ${i === current ? 'is-active' : ''}`}
-          role="group"
-          aria-roledescription="slide"
-          aria-label={`${i + 1} of ${slides.length}`}
+          role={videoSrc ? undefined : 'group'}
+          aria-roledescription={videoSrc ? undefined : 'slide'}
+          aria-label={videoSrc ? undefined : `${i + 1} of ${slides.length}`}
           aria-hidden={i !== current}
           inert={i !== current ? true : undefined}
+          data-video={videoSrc && i === 0 ? video : undefined}
         >
           {(allImages || seen.has(i) || i === current) && (
             <Img
@@ -51,18 +113,20 @@ function Hero({ slides }) {
               onError={i === 0 ? () => setFirstLoaded(true) : undefined}
             />
           )}
+          {videoSrc && i === 0 && video !== 'off' && <HeroVideo src={videoSrc} active={i === current} onPlaying={videoPlaying} onFail={videoFailed} />}
           <div className="hero__overlay" />
           <div className="container hero__content">
             {slide.eyebrow && <p className="eyebrow eyebrow--light">{slide.eyebrow}</p>}
+            {/* Each line of the heading is its own span, so the lines can arrive one after the other. */}
             {i === 0 ? (
               <h1 className="hero__title">
-                {slide.title1} <br />
-                {slide.title2}
+                <span className="hero__title-line">{slide.title1}</span> <br />
+                <span className="hero__title-line hero__title-accent">{slide.title2}</span>
               </h1>
             ) : (
               <h2 className="hero__title">
-                {slide.title1} <br />
-                {slide.title2}
+                <span className="hero__title-line">{slide.title1}</span> <br />
+                <span className="hero__title-line hero__title-accent">{slide.title2}</span>
               </h2>
             )}
             {slide.text && <p className="hero__text">{slide.text}</p>}
@@ -117,7 +181,7 @@ function PopularCollections({ section, products }) {
   return (
     <section className="section" aria-labelledby="popular-title">
       <div className="container">
-        <div className="section-head">
+        <div className="section-head" data-reveal>
           <div>
             <h2 id="popular-title">{section.heading}</h2>
             <div className="text-tabs" role="tablist" aria-label="Product groups">
@@ -157,15 +221,17 @@ export default function HomePage() {
   const chips = home.colors.chips.filter((c) => c.enabled && c.colorId)
   const reviews = home.testimonials.items.filter((r) => r.enabled && r.text.trim())
   const heroShown = home.hero.enabled && slides.length > 0
+  // Only one hero mode is ever rendered; an unusable video setting falls back to the slideshow.
+  const heroVideo = heroDisplayMode(home.hero) === 'video' ? home.hero.video.src : null
 
   return (
     <>
-      {heroShown && <Hero slides={slides} />}
+      {heroShown && <Hero key={heroVideo ? `video:${heroVideo}` : 'slideshow'} slides={slides} videoSrc={heroVideo} />}
 
       {home.categories.enabled && cards.length > 0 && (
         <section className="section" aria-labelledby="cat-title">
           <div className="container">
-            <div className="section-head">
+            <div className="section-head" data-reveal>
               <div>
                 <h2 id="cat-title">{home.categories.heading}</h2>
                 {home.categories.subheading && <p>{home.categories.subheading}</p>}
@@ -194,14 +260,14 @@ export default function HomePage() {
       {home.popular.enabled && <PopularCollections section={home.popular} products={products} />}
 
       {home.materials.enabled && (
-        <section className="materials-band home-later" aria-labelledby="materials-title" data-reveal>
+        <section className="materials-band home-later" aria-labelledby="materials-title">
           <Img name={home.materials.image} alt="" sizes="100vw" className="materials-band__bg" />
           <div className="container materials-band__inner">
-            <h2 id="materials-title">
+            <h2 id="materials-title" data-reveal="left">
               {home.materials.heading1} <br />
               {home.materials.heading2}
             </h2>
-            <ul className="benefits" role="list">
+            <ul className="benefits" role="list" data-reveal-group style={{ '--reveal-delay': '150ms' }}>
               {home.materials.benefits.map((b) => {
                 const Icon = BENEFIT_ICONS[b.icon] ?? Leaf
                 return (
@@ -220,9 +286,9 @@ export default function HomePage() {
       )}
 
       {home.colors.enabled && chips.length > 0 && (
-        <section className="section home-later" aria-labelledby="color-title" data-reveal>
+        <section className="section home-later" aria-labelledby="color-title">
           <div className="container">
-            <div className="section-head">
+            <div className="section-head" data-reveal>
               <h2 id="color-title">{home.colors.heading}</h2>
               {home.colors.linkLabel && (
                 <Link to="/shop" className="link-arrow">
@@ -230,7 +296,7 @@ export default function HomePage() {
                 </Link>
               )}
             </div>
-            <ul className="color-row" role="list">
+            <ul className="color-row" role="list" data-reveal-group>
               {chips.map((c) => {
                 const base = c.collectionId && collectionsById[c.collectionId]?.enabled ? `/collections/${c.collectionId}` : '/shop'
                 return (
@@ -248,12 +314,12 @@ export default function HomePage() {
       )}
 
       {home.builder.enabled && (
-        <section className="section section--beige home-later" aria-labelledby="builder-title" data-reveal>
+        <section className="section section--beige home-later" aria-labelledby="builder-title">
           <div className="container builder-promo">
-            <div className="builder-promo__media">
+            <div className="builder-promo__media" data-reveal="image">
               <Img name={home.builder.image} alt="" ratio="4 / 3" sizes="(max-width: 900px) 100vw, 50vw" />
             </div>
-            <div className="builder-promo__text">
+            <div className="builder-promo__text" data-reveal="right" style={{ '--reveal-delay': '140ms' }}>
               {home.builder.eyebrow && <p className="eyebrow">{home.builder.eyebrow}</p>}
               <h2 id="builder-title">{home.builder.heading}</h2>
               <p>{home.builder.text}</p>
@@ -275,10 +341,10 @@ export default function HomePage() {
       )}
 
       {home.story.enabled && (
-        <section className="section home-later" aria-labelledby="story-title" data-reveal>
+        <section className="section home-later" aria-labelledby="story-title">
           <div className="container story">
-            <Img name={home.story.image} alt={home.story.imageAlt} ratio="16 / 11" sizes="(max-width: 900px) 100vw, 50vw" className="story__img" />
-            <div className="story__text">
+            <Img name={home.story.image} alt={home.story.imageAlt} ratio="16 / 11" sizes="(max-width: 900px) 100vw, 50vw" className="story__img" reveal="image" />
+            <div className="story__text" data-reveal="right" style={{ '--reveal-delay': '140ms' }}>
               <h2 id="story-title">
                 {home.story.heading1} <br />
                 {home.story.heading2}
@@ -297,15 +363,15 @@ export default function HomePage() {
       )}
 
       {home.testimonials.enabled && reviews.length > 0 && (
-        <section className="section section--beige home-later" aria-labelledby="reviews-title" data-reveal>
+        <section className="section section--beige home-later" aria-labelledby="reviews-title">
           <div className="container">
-            <div className="section-head">
+            <div className="section-head" data-reveal>
               <div>
                 <h2 id="reviews-title">{home.testimonials.heading}</h2>
                 <p>{home.testimonials.note || 'Sample reviews shown for demonstration purposes.'}</p>
               </div>
             </div>
-            <ul className="reviews" role="list">
+            <ul className="reviews" role="list" data-reveal-group>
               {reviews.map((r) => (
                 <li key={r.id} className="review">
                   <Quote size={22} className="review__quote" aria-hidden="true" />
@@ -328,8 +394,8 @@ export default function HomePage() {
       )}
 
       {home.newsletter.enabled && (
-        <section className="section newsletter-band home-later" aria-labelledby="news-title" data-reveal>
-          <div className="container newsletter-band__inner">
+        <section className="section newsletter-band home-later" aria-labelledby="news-title">
+          <div className="container newsletter-band__inner" data-reveal-group>
             <div>
               <h2 id="news-title">{home.newsletter.heading}</h2>
               <p>{home.newsletter.text}</p>

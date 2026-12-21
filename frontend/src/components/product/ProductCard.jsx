@@ -27,6 +27,17 @@ function ProductCard({ product, priority = false, setMode = false }) {
   const { toggleWishlist, isWishlisted } = useShopActions()
   const openQuickAdd = useQuickAdd()
   const images = getProductImageKeys(product, color)
+  // Changing colour: the last photograph stays underneath (`from`) until the new one has loaded and faded
+  // in over it (.product-card__prev / .is-swapping in components.css). Nothing changes on first render.
+  const [swap, setSwap] = useState(null)
+  const chooseColor = (next) => {
+    if (next === color) return
+    // Mid-swap, keep showing the photograph that is actually on screen.
+    setSwap((s) => ({ from: s && !s.ready ? s.from : images[0], ready: false }))
+    setColor(next)
+  }
+  const swapping = Boolean(swap) && swap.from !== images[0]
+  const swapReady = () => setSwap((s) => (s && !s.ready ? { ...s, ready: true } : s))
   const forSet = setMode && Boolean(roleForProduct(product))
   const params = new URLSearchParams()
   if (forSet) params.set(SET_MODE_PARAM, SET_MODE_VALUE)
@@ -39,7 +50,18 @@ function ProductCard({ product, priority = false, setMode = false }) {
     <article className="product-card" onPointerEnter={wantAlt ? undefined : () => setWantAlt(true)} onFocus={wantAlt ? undefined : () => setWantAlt(true)}>
       <div className="product-card__media">
         <Link to={href} tabIndex={-1} aria-hidden="true" className="product-card__image-link">
-          <Img name={images[0]} alt="" ratio="1 / 1" sizes={CARD_IMAGE_SIZES} priority={priority} />
+          {swapping && <Img name={swap.from} alt="" ratio="1 / 1" sizes={CARD_IMAGE_SIZES} className="product-card__prev" />}
+          <Img
+            key={images[0]}
+            name={images[0]}
+            alt=""
+            ratio="1 / 1"
+            sizes={CARD_IMAGE_SIZES}
+            priority={priority}
+            className={`product-card__main${swapping ? ` is-swapping${swap.ready ? ' is-ready' : ''}` : ''}`}
+            onLoad={swapping ? swapReady : undefined}
+            onError={swapping ? swapReady : undefined}
+          />
           {images[1] && (firstViewDone || wantAlt) && <Img name={images[1]} alt="" ratio="1 / 1" className="product-card__alt" sizes={CARD_IMAGE_SIZES} />}
         </Link>
         <div className="product-card__badges">
@@ -72,7 +94,7 @@ function ProductCard({ product, priority = false, setMode = false }) {
         </h3>
         <p className="product-card__price price">{formatPriceRange(product.priceRange)}</p>
         {product.availableColors.length > 1 ? (
-          <ColorSwatches colors={product.availableColors} product={product} value={color} onChange={setColor} size="sm" label={`${product.name} colours`} />
+          <ColorSwatches colors={product.availableColors} product={product} value={color} onChange={chooseColor} size="sm" label={`${product.name} colours`} />
         ) : (
           <p className="product-card__meta">{product.tagline}</p>
         )}

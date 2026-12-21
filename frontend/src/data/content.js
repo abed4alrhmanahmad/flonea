@@ -14,7 +14,6 @@ const NAV_LINKS = [
 ]
 
 const ANNOUNCEMENTS = [
-  { id: 'ann-shipping', text: 'Free shipping on orders over $100', linkLabel: 'Details', linkTo: '/help/shipping-returns', enabled: true },
   { id: 'ann-sets', text: 'Save up to 15% on ready-made bedding sets', linkLabel: 'Shop sets', linkTo: '/collections/bedding-sets', enabled: true },
   { id: 'ann-story', text: 'Gentle on your skin. Considered in every detail.', linkLabel: 'Our story', linkTo: '/about', enabled: true },
 ]
@@ -307,7 +306,8 @@ export const DEFAULT_CONTENT = {
   announcement: { enabled: true, items: ANNOUNCEMENTS },
   navigation: { links: NAV_LINKS, showBuildSet: true, buildSetLabel: 'Build a Set' },
   home: {
-    hero: { enabled: true, slides: HERO_SLIDES },
+    // `mode`: 'slideshow' or 'video' (lib/heroMode.js). Existing saves without it show the slideshow.
+    hero: { enabled: true, mode: 'slideshow', video: { src: '', name: '', type: '', bytes: 0, sha256: '', uploadedAt: '' }, slides: HERO_SLIDES },
     categories: {
       enabled: true,
       heading: 'Shop by Category',

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Headphones, Heart, RotateCcw, Sparkles, Truck } from 'lucide-react'
+import { Heart, Sparkles } from 'lucide-react'
 import Breadcrumbs from '../components/ui/Breadcrumbs.jsx'
 import Tabs from '../components/ui/Tabs.jsx'
 import Rating from '../components/ui/Rating.jsx'
@@ -17,7 +17,6 @@ import { formatPrice } from '../lib/format.js'
 import { getOptionInfo, getProductImageKeys, optionLabel } from '../lib/variants.js'
 import { roleForProduct } from '../lib/customSet.js'
 import { getHelpPage } from '../lib/helpContent.js'
-import { getFreeShippingThreshold, offersFreeShipping } from '../lib/pricing.js'
 import { useCatalog } from '../store/hooks.js'
 import { useVariantSelection } from '../hooks/useVariantSelection.js'
 import { useCustomizationAvailability } from '../hooks/useCustomizationAvailability.js'
@@ -235,23 +234,6 @@ function ProductDetail({ product }) {
               Want a complete bed? <Link to={BUILDER_PATH}>Build a set</Link> — pair Pillows &amp; Pillowcases with a duvet cover, each in its own size and fabric.
             </p>
           )}
-
-          <ul className="service-row" role="list">
-            {offersFreeShipping() && (
-              <li>
-                <Truck size={20} strokeWidth={1.4} aria-hidden="true" />
-                <span><strong>Free Shipping</strong>on orders over {formatPrice(getFreeShippingThreshold())}</span>
-              </li>
-            )}
-            <li>
-              <RotateCcw size={20} strokeWidth={1.4} aria-hidden="true" />
-              <span><strong>Easy Returns</strong>within 30 days</span>
-            </li>
-            <li>
-              <Headphones size={20} strokeWidth={1.4} aria-hidden="true" />
-              <span><strong>Dedicated Support</strong><Link to="/help/contact">we&apos;re here to help</Link></span>
-            </li>
-          </ul>
         </div>
       </div>
 

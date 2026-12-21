@@ -17,10 +17,14 @@
   --taupe-600: #8a7f74;      /* muted icons */
   --forest-700: #3e5240;     /* primary hover */
   --forest-50: #edf1ec;
+  --champagne-50: #f7f1e7;    /* faint gold wash for notes */
   --champagne-200: #ecdfc8;
+  --champagne-300: #e8d5ae;   /* light gold — accents on photographs, video and dark bands */
+  --champagne-700: #6b5530;   /* deep gold — gold-toned small text on light surfaces (6.6:1 on cream) */
 
-  /* Text */
-  --text: #000000;
+  /* Text — headings and strong text use a warm near-black; pure black stays for colour swatches */
+  --ink: #1d1a17;
+  --text: var(--ink);
   --text-body: #2b2724;
   --text-muted: #5f5750;     /* ≥ 6.5:1 on cream */
   --text-on-dark: #ffffff;
@@ -45,6 +49,11 @@
   --fs-xl: clamp(1.6rem, 1.2rem + 1.4vw, 2.25rem);
   --fs-2xl: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
   --fs-hero: clamp(2.5rem, 1.6rem + 3.8vw, 4.75rem);
+  /* Editorial headlines (storefront section and page titles): Cormorant at its regular weight, set a
+     little larger and tighter than a UI heading. */
+  --fs-display: clamp(1.875rem, 1.35rem + 1.9vw, 2.75rem);
+  --lh-display: 1.08;
+  --tracking-display: -0.012em;
 
   /* Spacing & layout */
   --space-1: 0.25rem;
@@ -72,7 +81,10 @@
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --t-fast: 160ms;
   --t: 280ms;
-  --t-slow: 560ms;        /* entrance animations (styles/motion.css) */
+  --t-slow: 560ms;
+  /* Storefront entrances (styles/motion.css): movement that settles slowly, with no bounce. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-reveal: 1000ms;
 
   --focus-ring: 0 0 0 2px var(--white), 0 0 0 4px var(--forest);
 }

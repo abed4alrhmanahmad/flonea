@@ -74,6 +74,9 @@ export function createRoutes({ controllers, auth, account, limits, isProduction 
   // Image upload from the Admin's device: the raw file (≤ 50 MB) is the body, streamed to disk, type checked
   // from its bytes. Deleting removes an uploaded image (original + optimized copies) — Admin only.
   adminRouter.post('/uploads', limits.uploads, admin.uploadImage)
+  // Hero video (Admin → Content → Hero): MP4/WebM up to 50 MB, type checked from its bytes, stored in the
+  // site-videos bucket. Videos are never deleted from here — removing one only clears the hero setting.
+  adminRouter.post('/uploads/video', limits.uploads, admin.uploadVideo)
   adminRouter.delete('/uploads', validate({ body: a.uploadDeleteBody }), admin.deleteUpload)
 
   adminRouter.post('/products', validate({ body: a.createProductBody }), admin.createProduct)

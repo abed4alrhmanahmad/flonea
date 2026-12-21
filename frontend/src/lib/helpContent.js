@@ -5,14 +5,14 @@
 import { HELP_PAGES } from '../data/content.js'
 import { getSettings } from '../store/store.js'
 import { formatPrice } from './format.js'
-import { getFreeShippingThreshold, getShippingMethods } from './pricing.js'
+import { getShippingMethods } from './pricing.js'
 
 export function shippingPolicyText() {
-  const threshold = formatPrice(getFreeShippingThreshold())
+  // Delivery methods, their times and their prices. The free-shipping promotion was withdrawn, so
+  // no threshold offer is advertised here any more; the delivery fee itself is unchanged.
   const parts = getShippingMethods().map((m) => {
     const price = m.price === 0 ? 'is free' : `costs ${formatPrice(m.price)}`
-    const free = m.freeOverThreshold && m.price > 0 ? `, or is free on orders over ${threshold}` : ''
-    return `${m.name} (${m.eta}) ${price}${free}.`
+    return `${m.name} (${m.eta}) ${price}.`
   })
   return parts.join(' ')
 }

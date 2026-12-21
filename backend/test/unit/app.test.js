@@ -9,6 +9,7 @@ const logger = { info() {}, warn() {}, error() {} }
 const ADMIN_TOKEN = 'admin-token-aaaaaaaaaaaaaaaaaaaa'
 const USER_TOKEN = 'user-token-bbbbbbbbbbbbbbbbbbbbbb'
 const CUSTOMER_TOKEN = 'customer-token-cccccccccccccccccccc'
+const VIDEO_URL = 'https://p.supabase.co/storage/v1/object/public/site-videos/uploads/2026/12/0b6a1c1e-7d39-4f7e-9c4a-2d1f5e8a9b10/video.mp4'
 const line = { type: 'product', productId: 'cloud-pillow', selection: { material: 'down-alternative', color: 'white', size: 'standard' }, quantity: 2 }
 
 function fakeServices(calls) {
@@ -53,6 +54,13 @@ function fakeServices(calls) {
         return { url: 'https://p.supabase.co/storage/v1/object/public/site-images/uploads/x.png' }
       },
       removeImage: async (admin, url) => (calls.push(['remove', admin.id, url]), { removed: 6 }),
+      uploadVideoFromRequest: async (admin, req) => {
+        let n = 0
+        for await (const chunk of req) n += chunk.length
+        calls.push(['uploadVideo', admin.id, n])
+        return { url: VIDEO_URL, path: 'uploads/x/video.mp4', type: 'video/mp4', bytes: n, sha256: '' }
+      },
+      isVideoUrl: (url) => url === VIDEO_URL,
     },
     account: new Proxy(
       {
@@ -286,5 +294,27 @@ describe('customer accounts API', () => {
     assert.equal(ok.status, 201)
     assert.match((await ok.json()).image.url, /^https:/)
     assert.deepEqual(calls.findLast((c) => c[0] === 'upload'), ['upload', 'u1', 7])
+  })
+
+  test('hero video uploads need an Admin session; the homepage only accepts a video uploaded here', async () => {
+    const body = Buffer.concat([Buffer.from([0, 0, 0, 0x20]), Buffer.from('ftypisom'), Buffer.alloc(8)])
+    const post = (token) => fetch(base + '/api/admin/uploads/video', { method: 'POST', headers: { 'Content-Type': 'video/mp4', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body })
+    const before = calls.length
+    assert.equal((await post()).status, 401)
+    assert.equal((await post(USER_TOKEN)).status, 403)
+    assert.equal(calls.length, before, 'nothing received without an Admin session')
+    const ok = await post(ADMIN_TOKEN)
+    assert.equal(ok.status, 201)
+    assert.equal((await ok.json()).video.url, VIDEO_URL)
+    assert.deepEqual(calls.findLast((c) => c[0] === 'uploadVideo'), ['uploadVideo', 'u1', body.length])
+
+    const save = (hero, token = ADMIN_TOKEN) => request('/api/admin/content/home', { method: 'PUT', token, body: { value: { hero: { enabled: true, slides: [], ...hero } } } })
+    assert.equal((await save({ mode: 'video', video: { src: VIDEO_URL } }, null)).status, 401)
+    const foreign = VIDEO_URL.replace('p.supabase.co', 'other.supabase.co')
+    const refused = await save({ mode: 'video', video: { src: foreign } })
+    assert.equal(refused.status, 400)
+    assert.equal((await refused.json()).error.code, 'invalid_hero_video')
+    assert.equal((await save({ mode: 'video', video: { src: VIDEO_URL } })).status, 200)
+    assert.equal((await save({ mode: 'slideshow' })).status, 200)
   })
 })

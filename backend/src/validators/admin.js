@@ -205,18 +205,50 @@ export const faq = z
   .refine((v) => v.items.every((i) => !i.categoryId || v.categories.some((c) => c.id === i.categoryId)), 'A question is assigned to a category that no longer exists.')
   .refine((v) => v.items.every((i) => !i.published || i.answer), 'A published question needs an answer.')
 
+/**
+ * The homepage hero's display mode (Admin → Content → Hero). Only these fields are checked here; the
+ * slides are stored as before. `mode` is 'slideshow' (the default — also what an older save without
+ * it means) or 'video'; 'video' needs an uploaded video. The controller additionally requires the
+ * address to be in this project's site-videos bucket. Unknown extra fields are dropped.
+ */
+const SHA256 = /^[0-9a-f]{64}$/
+export const heroVideo = z
+  .object({
+    src: z.string().trim().max(1000).optional().default(''),
+    name: z.string().trim().max(200).optional().default(''),
+    type: z.union([z.literal(''), z.enum(['video/mp4', 'video/webm'])]).optional().default(''),
+    bytes: z.number().int().min(0).max(50 * 1024 * 1024).optional().default(0),
+    sha256: z.union([z.literal(''), z.string().regex(SHA256)]).optional().default(''),
+    uploadedAt: z.string().trim().max(40).optional().default(''),
+  })
+  .refine((v) => v.src === '' || /^https:\/\/\S+\/storage\/v1\/object\/public\/site-videos\/uploads\/\S+$/.test(v.src), { message: 'The hero video must be one uploaded in the Admin.', path: ['src'] })
+export const hero = z
+  .object({
+    mode: z.enum(['slideshow', 'video']).optional().default('slideshow'),
+    video: heroVideo.optional().default({}),
+  })
+  .passthrough()
+  .refine((v) => v.mode !== 'video' || v.video.src !== '', { message: 'Video Hero needs a video. Upload one, or choose Image Slideshow.', path: ['video'] })
+
+/** Checks a sub-object of the content with `schema`; reports problems under its key. */
+function checkPart(v, key, schema, ctx) {
+  if (v[key] === undefined) return v
+  const result = schema.safeParse(v[key])
+  if (!result.success) {
+    for (const issue of result.error.issues) ctx.addIssue({ code: 'custom', path: [key, ...issue.path], message: issue.message })
+    return z.NEVER
+  }
+  return { ...v, [key]: result.data }
+}
+
 export const contentBody = z.object({
   value: z
     .record(z.string(), z.unknown())
     .refine((v) => JSON.stringify(v).length <= 300000, 'This content is too large.')
     .transform((v, ctx) => {
-      if (v.faq === undefined) return v
-      const result = faq.safeParse(v.faq)
-      if (!result.success) {
-        for (const issue of result.error.issues) ctx.addIssue({ code: 'custom', path: ['faq', ...issue.path], message: issue.message })
-        return z.NEVER
-      }
-      return { ...v, faq: result.data }
+      const withFaq = checkPart(v, 'faq', faq, ctx)
+      if (withFaq === z.NEVER) return z.NEVER
+      return checkPart(withFaq, 'hero', hero, ctx)
     }),
   message,
 })

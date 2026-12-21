@@ -480,7 +480,7 @@ export default function CheckoutPage() {
         )}
 
         <aside className="checkout__aside">
-          <CartSummary totals={reviewTotals} shippingLabel={`Shipping (${shippingMethod.name.replace(' (demo)', '')})`} shippingEstimate={shippingMethod.freeOverThreshold}>
+          <CartSummary totals={reviewTotals} shippingLabel={`Shipping (${shippingMethod.name.replace(' (demo)', '')})`}>
             <ul className="checkout__mini" role="list">
               {lines.map((l) => (
                 <li key={l.id}><CartItem line={l} compact /></li>

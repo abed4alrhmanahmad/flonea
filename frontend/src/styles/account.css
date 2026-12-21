@@ -71,7 +71,8 @@
 .order-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--white); border: 1px solid var(--beige-200); border-radius: var(--radius-md); color: var(--text); transition: border-color var(--t-fast), transform var(--t-fast) var(--ease); }
 .order-row:hover { border-color: var(--forest); transform: translate3d(0, -2px, 0); }
 .order-row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.order-row__thumbs { display: flex; }
+/* Room for three stacked thumbnails on every row, so order numbers line up whatever the item count. */
+.order-row__thumbs { display: flex; min-width: 116px; }
 .order-row__thumbs .img-frame { width: 48px; border-radius: var(--radius); border: 2px solid var(--white); background: var(--beige-50); }
 .order-row__thumbs .img-frame + .img-frame { margin-left: -14px; }
 .order-row__more { display: grid; place-items: center; width: 34px; margin-left: -8px; border-radius: var(--radius); background: var(--beige-100); font-size: var(--fs-xs); }
@@ -152,6 +153,7 @@
   .account-stats li.is-total { grid-column: 1 / -1; }
   .account-main .account__tiles, .account-main .form-grid { grid-template-columns: 1fr; }
   .order-row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: var(--space-2); }
+  .order-row__thumbs { min-width: 82px; }
   .order-row .order-badge { grid-column: 2; grid-row: 2; justify-self: start; }
   .order-row__total { grid-column: 3; grid-row: 1; }
   .order-row__chev { display: none; }

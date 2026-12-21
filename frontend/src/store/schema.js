@@ -10,6 +10,7 @@ import { CURRENCIES } from '../data/catalog.js'
 import { isImageRef } from '../data/images.js'
 import { DIMENSIONS } from '../lib/variants.js'
 import { CORE_COLLECTION_IDS } from './seed.js'
+import { HERO_MODES, MAX_VIDEO_BYTES, isHeroVideoUrl } from '../lib/heroMode.js'
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
@@ -327,8 +328,24 @@ const FAQ_SCHEMA = s.obj({
   items: s.arr(s.obj({ id: s.str(''), categoryId: s.str('', 80), question: s.str('', 200), answer: s.str('', 2000), published: s.bool(false) }), 200),
 })
 
+/** The hero's display mode and its video (lib/heroMode.js). Written out: a size can exceed the generic number cap. */
+const HERO_VIDEO_SCHEMA = s.obj({
+  src: s.str('', 1000),
+  name: s.str('', 200),
+  type: s.oneOf(['', 'video/mp4', 'video/webm'], ''),
+  bytes: s.num(0, { min: 0, max: MAX_VIDEO_BYTES, int: true }),
+  sha256: s.str('', 64),
+  uploadedAt: s.str('', 40),
+})
+
 export function sanitizeContent(raw, defaults) {
   const content = parse(schemaFromExample(defaults), raw, defaults)
+  // Hero display mode: anything missing or unknown means the image slideshow; a video address that is
+  // not one of our uploads is dropped. The slides are never touched by this.
+  const hero = content.home.hero
+  hero.mode = HERO_MODES.includes(raw?.home?.hero?.mode) ? raw.home.hero.mode : 'slideshow'
+  hero.video = parse(HERO_VIDEO_SCHEMA, raw?.home?.hero?.video, defaults.home.hero.video)
+  if (!isHeroVideoUrl(hero.video.src)) hero.video = { ...defaults.home.hero.video }
   // The Popular Collections tabs are a fixed set; only their labels, links, visibility and order are editable.
   const stored = content.home.popular.tabs
   content.home.popular.tabs = defaults.home.popular.tabs.map((d) => {

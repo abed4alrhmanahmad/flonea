@@ -22,11 +22,6 @@
 .set-includes a { text-decoration: underline; text-underline-offset: 3px; }
 .set-includes__saving { padding-top: var(--space-2); border-top: 1px dashed var(--taupe-300); color: var(--forest); }
 
-.service-row { list-style: none; margin: var(--space-6) 0 0; padding: var(--space-5) 0 0; border-top: 1px solid var(--taupe-300); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
-.service-row li { display: flex; gap: var(--space-3); align-items: flex-start; font-size: var(--fs-xs); color: var(--text-muted); }
-.service-row svg { flex: none; color: var(--forest); }
-.service-row strong { display: block; color: var(--text); font-weight: 500; font-size: var(--fs-sm); }
-.service-row a { text-decoration: underline; text-underline-offset: 2px; }
 
 .pdp__tabs { margin-top: var(--space-8); }
 .spec-list { margin: 0; display: grid; gap: 0; max-width: 640px; }
@@ -41,7 +36,6 @@
 @media (max-width: 900px) {
   .pdp__top { grid-template-columns: 1fr; }
   .pdp__info { position: static; }
-  .service-row { grid-template-columns: 1fr; }
   .spec-list > div { grid-template-columns: 120px 1fr; }
 }
 @media (max-width: 480px) {

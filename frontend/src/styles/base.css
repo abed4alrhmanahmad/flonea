@@ -80,6 +80,8 @@ ul[role='list'], ol[role='list'] { list-style: none; margin: 0; padding: 0; }
 .section { padding-block: clamp(3rem, 2rem + 4vw, 5.5rem); }
 .section--tight { padding-block: clamp(2rem, 1.5rem + 2vw, 3.5rem); }
 .section--beige { background: var(--beige-50); }
+/* Two plain (same-colour) sections in a row share one gap instead of stacking two. */
+.section:not(.section--beige):not(.newsletter-band) + .section:not(.section--beige):not(.newsletter-band) { padding-top: 0; }
 
 .visually-hidden {
   position: absolute !important;
@@ -111,6 +113,10 @@ ul[role='list'], ol[role='list'] { list-style: none; margin: 0; padding: 0; }
   color: var(--forest);
 }
 
+/* Eyebrow over a photograph or film (home and About heroes): white, led in by a fine champagne rule. */
+.eyebrow--light { display: inline-flex; align-items: center; gap: 0.85rem; letter-spacing: 0.22em; color: var(--white); text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35); }
+.eyebrow--light::before { content: ''; flex: none; width: 2.25rem; height: 1px; background: var(--champagne-300); }
+
 .muted { color: var(--text-muted); }
 .serif { font-family: var(--font-serif); }
 
@@ -124,6 +130,50 @@ ul[role='list'], ol[role='list'] { list-style: none; margin: 0; padding: 0; }
 }
 .section-head p { margin: var(--space-2) 0 0; color: var(--text-muted); }
 
+/* ── Editorial typography (storefront) ──────────────────────────
+   Two families, each with one job: Cormorant Garamond for headlines, Jost for reading and for the
+   interface. Section and page headlines are set in Cormorant's regular weight — a little larger, tighter
+   and closer-leaded than a working heading — while card names, form legends and UI headings keep the
+   medium weight. Headlines are balanced so a line never ends on a lone word, and paragraphs avoid an
+   orphan on their last line. All of it lives in the storefront: the Admin's headings are unchanged. */
+:where(#main) :where(h1, h2, h3, h4) { text-wrap: balance; }
+:where(#main) p { text-wrap: pretty; }
+
+.section-head h2,
+.pdp__related h2 { font-size: var(--fs-display); }
+.section-head h2,
+.pdp__related h2,
+.about-hero h1,
+.about-intro h2,
+.editorial__text h2,
+.builder-promo__text h2,
+.story__text h2,
+.materials-band h2,
+.newsletter-band h2,
+.faq__head h2,
+.listing-hero h1,
+.builder-hero h1,
+.page__head h1,
+.pdp__title,
+.not-found h1 {
+  font-weight: 400;
+  line-height: var(--lh-display);
+  letter-spacing: var(--tracking-display);
+}
+/* A reading paragraph beside a headline (home and About): one step larger, with more air. */
+.builder-promo__text > p:not(.eyebrow),
+.story__text p,
+.editorial__text > p:not(.eyebrow) { font-size: var(--fs-md); line-height: 1.75; }
+/* Eyebrows in the editorial sections are led in by a fine champagne rule, as over the hero. */
+.section-head .eyebrow,
+.builder-promo__text .eyebrow,
+.editorial__text .eyebrow,
+.faq__head .eyebrow { display: inline-flex; align-items: center; gap: 0.75rem; }
+.section-head .eyebrow::before,
+.builder-promo__text .eyebrow::before,
+.editorial__text .eyebrow::before,
+.faq__head .eyebrow::before { content: ''; flex: none; width: 1.75rem; height: 1px; background: var(--champagne); }
+
 .link-arrow {
   display: inline-flex;
   align-items: center;
@@ -136,6 +186,8 @@ ul[role='list'], ol[role='list'] { list-style: none; margin: 0; padding: 0; }
   transition: border-color var(--t-fast), color var(--t-fast);
 }
 .link-arrow:hover { color: var(--forest); border-color: currentColor; }
+.link-arrow svg { transition: transform var(--t) var(--ease-out); }
+.link-arrow:hover svg { transform: translateX(3px); }
 
 /* ── Buttons ────────────────────────────────────────────────── */
 .btn {
@@ -290,13 +342,14 @@ ul[role='list'], ol[role='list'] { list-style: none; margin: 0; padding: 0; }
   border-radius: var(--radius-sm);
   font-size: 0.6875rem;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   background: var(--white);
   color: var(--text);
 }
 .badge--green { background: var(--forest); color: var(--white); }
-.badge--gold { background: var(--champagne); color: var(--black); }
+/* A pale champagne label with deep-gold lettering: still gold, no longer a solid block over the photo. */
+.badge--gold { background: var(--champagne-200); color: var(--champagne-700); }
 .badge--outline { background: transparent; border: 1px solid var(--taupe-300); }
 
 .divider { border: 0; border-top: 1px solid var(--taupe-300); margin: var(--space-5) 0; }
@@ -309,7 +362,8 @@ ul[role='list'], ol[role='list'] { list-style: none; margin: 0; padding: 0; }
   gap: 0.6rem;
   align-items: flex-start;
   padding: 0.75rem 1rem;
-  background: var(--champagne-200);
+  background: var(--champagne-50);
+  border: 1px solid var(--champagne-200);
   border-left: 3px solid var(--champagne);
   border-radius: var(--radius);
   font-size: var(--fs-sm);

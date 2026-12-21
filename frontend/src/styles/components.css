@@ -339,32 +339,50 @@
   .product-grid--4, .product-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
 }
 
-.product-card { display: flex; flex-direction: column; height: 100%; transition: transform var(--t) var(--ease); }
+.product-card { display: flex; flex-direction: column; height: 100%; transition: transform 600ms var(--ease-out); }
 @media (hover: hover) {
   .product-card:hover { transform: translate3d(0, -3px, 0); }
 }
 .product-card__media { position: relative; border-radius: var(--radius); overflow: hidden; background: var(--beige-100); }
 .product-card__image-link { display: block; position: relative; }
-.product-card__image-link .img-frame img { transition: transform 700ms var(--ease); }
-.product-card__alt { position: absolute !important; inset: 0; opacity: 0; transition: opacity 500ms var(--ease); }
+/* Hover (pointer devices): the photograph eases slowly a little closer, and the second photograph,
+   where there is one, dissolves over it. */
+.product-card__image-link .img-frame img { transition: transform 1200ms var(--ease-out), opacity 600ms var(--ease); }
+.product-card__alt { position: absolute !important; inset: 0; opacity: 0; transition: opacity 700ms var(--ease); }
 /* Touch screens never show the hover photo; without a layout box the lazy image is never downloaded. */
 @media (hover: none) {
   .product-card__alt { display: none; }
 }
 @media (hover: hover) {
   .product-card:hover .product-card__alt { opacity: 1; }
-  .product-card:hover .product-card__image-link .img-frame img { transform: scale(1.03); }
+  .product-card:hover .product-card__image-link .img-frame img { transform: scale(1.045); }
 }
-.product-card__badges { position: absolute; top: var(--space-3); left: var(--space-3); display: flex; gap: var(--space-1); pointer-events: none; }
+/* Choosing another colour: the new photograph fades in over the last one (ProductCard.jsx keeps the
+   last one underneath until the new one has loaded), instead of the picture switching at once. */
+.product-card__prev { position: absolute !important; inset: 0; }
+.product-card__main.is-swapping { background: transparent; }
+.product-card__main.is-swapping:not(.is-ready) img { opacity: 0; }
+.product-card__badges { position: absolute; top: var(--space-3); left: var(--space-3); display: flex; gap: var(--space-1); pointer-events: none; transition: opacity 600ms var(--ease), transform 900ms var(--ease-out); }
+/* As a card arrives in a grid, its label follows a beat later (styles/motion.css). */
+html[data-motion='on'] [data-reveal-each] > :not(.is-revealed) .product-card__badges { opacity: 0; transform: translate3d(-8px, 0, 0); }
+html[data-motion='on'] [data-reveal-each] > * .product-card__badges { transition-delay: calc(var(--reveal-step) * var(--reveal-i, 0) + 380ms); }
+/* Labels on a photo stay small and quiet — the picture leads. */
+.product-card__badges .badge { font-size: 0.625rem; letter-spacing: 0.14em; padding: 0.3rem 0.6rem; }
+.product-card__badges .badge:not(.badge--green):not(.badge--gold) { background: rgba(255, 255, 255, 0.94); }
 .product-card__wish {
   position: absolute; top: var(--space-2); right: var(--space-2);
   width: 36px; height: 36px; border-radius: 50%;
   display: grid; place-items: center;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   color: var(--text);
-  transition: color var(--t-fast), transform var(--t-fast);
+  box-shadow: var(--shadow-sm);
+  transition: color var(--t) var(--ease), background var(--t) var(--ease), box-shadow var(--t) var(--ease), transform 450ms var(--ease-out);
 }
-.product-card__wish:hover { color: var(--forest); transform: scale(1.06); }
+/* Hover is asked for explicitly, so the lift doesn't stick to a heart that was tapped on a phone. */
+@media (hover: hover) {
+  .product-card__wish:hover { color: var(--forest); background: var(--white); box-shadow: 0 6px 16px -8px rgba(60, 45, 30, 0.45); transform: scale(1.08); }
+}
+.product-card__wish:active { transform: scale(0.94); }
 .product-card__wish.is-active { color: var(--forest); animation: heart-pop var(--t) var(--ease); }
 .product-card__quick {
   position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-3);
@@ -378,20 +396,22 @@
   text-transform: uppercase;
   color: var(--text);
   opacity: 0;
-  transform: translateY(6px);
-  transition: opacity var(--t) var(--ease), transform var(--t) var(--ease), background var(--t-fast), color var(--t-fast);
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 450ms var(--ease), transform 600ms var(--ease-out), background var(--t) var(--ease), color var(--t) var(--ease);
 }
 .product-card__quick:hover { background: var(--forest); color: var(--white); }
 .product-card:hover .product-card__quick,
 .product-card__quick:focus-visible { opacity: 1; transform: none; }
 @media (hover: none) {
-  .product-card__quick { opacity: 1; transform: none; left: auto; width: 40px; padding: 0; border-radius: 50%; }
+  /* Always shown on touch screens: a solid white disc with a soft shadow, so it reads on pale photos too. */
+  .product-card__quick { opacity: 1; transform: none; left: auto; width: 40px; padding: 0; border-radius: 50%; background: var(--white); box-shadow: 0 2px 10px -2px rgba(60, 45, 30, 0.3); }
   .product-card__quick span { display: none; }
 }
-.product-card__body { padding-top: var(--space-3); display: flex; flex-direction: column; gap: 0.35rem; }
-.product-card__title { font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: 400; color: var(--text); line-height: 1.4; }
+.product-card__body { padding-top: 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.product-card__title { font-family: var(--font-sans); font-size: 0.875rem; font-weight: 400; letter-spacing: 0.01em; color: var(--text); line-height: 1.4; }
+.product-card__title a { transition: color var(--t-fast) var(--ease); }
 .product-card__title a:hover { color: var(--forest); }
-.product-card__price { margin: 0; font-size: var(--fs-sm); }
+.product-card__price { margin: 0 0 0.15rem; font-size: 0.875rem; }
 .product-card__meta { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }
 
 /* ── Gallery ────────────────────────────────────────────────── */
@@ -534,10 +554,6 @@
 .summary__rows dt { color: var(--text-muted); }
 .summary__rows dd { margin: 0; }
 .summary__discount dt, .summary__discount dd { color: var(--forest); }
-.summary__progress { margin-top: var(--space-4); font-size: var(--fs-xs); color: var(--text-muted); }
-.summary__progress p { margin-bottom: var(--space-2); }
-.summary__bar { display: block; height: 4px; border-radius: 2px; background: var(--beige-100); overflow: hidden; }
-.summary__bar span { display: block; height: 100%; background: var(--forest); transition: width var(--t) var(--ease); }
 .summary__total {
   display: flex; justify-content: space-between; align-items: baseline;
   margin: var(--space-4) 0 var(--space-5);

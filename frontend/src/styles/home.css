@@ -14,9 +14,25 @@
 .hero__slide.is-active { opacity: 1; visibility: visible; transition: opacity 700ms var(--ease); }
 .hero__img { position: absolute !important; inset: 0; }
 .hero__img img { object-position: center 60%; }
+/* The first slide's film covers its photograph (kept as the fallback) and sits under the overlay.
+   It appears once it is actually playing; until then the photograph is held back so it doesn't flash. */
+.hero__video {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  opacity: 0;
+}
+.hero__slide[data-video="ready"] .hero__video { opacity: 1; }
+.hero__slide[data-video="pending"] .hero__img { visibility: hidden; }
+/* A soft, warm scrim sits behind the words only (the radial layer), over the original left-to-right
+   shade — the right of the picture stays bright, while the heading keeps ≥ 3:1 (large text) against
+   every frame of the film. */
 .hero__overlay {
   position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgba(38, 30, 22, 0.62) 0%, rgba(38, 30, 22, 0.34) 45%, rgba(38, 30, 22, 0.04) 78%);
+  background:
+    radial-gradient(ellipse 52% 70% at 20% 50%, rgba(30, 24, 18, 0.34) 0%, rgba(30, 24, 18, 0.2) 55%, rgba(30, 24, 18, 0) 100%),
+    linear-gradient(90deg, rgba(38, 30, 22, 0.62) 0%, rgba(38, 30, 22, 0.36) 45%, rgba(38, 30, 22, 0.04) 78%);
 }
 .hero__content {
   position: relative;
@@ -26,15 +42,21 @@
   justify-content: center;
   color: var(--white);
 }
-.eyebrow--light { color: var(--white); text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35); }
-/* The words settle in after the photograph — only on the slide being shown. */
-.hero__slide.is-active .eyebrow,
-.hero__slide.is-active .hero__title,
-.hero__slide.is-active .hero__text,
-.hero__slide.is-active .hero__ctas { animation: rise-in var(--t) var(--ease) both; }
-.hero__slide.is-active .hero__title { animation-delay: 50ms; }
-.hero__slide.is-active .hero__text { animation-delay: 100ms; }
-.hero__slide.is-active .hero__ctas { animation-delay: 150ms; }
+/* The words arrive in sequence over the film — only on the slide being shown, and again each time a
+   slide comes round: the eyebrow's rule draws itself, the heading follows line by line, then the
+   supporting text and the buttons. Nothing covers the picture; only the words move. */
+.hero__slide.is-active .eyebrow { animation: slide-in 900ms var(--ease-out) both; }
+.hero__slide.is-active .eyebrow--light::before { transform-origin: left center; animation: rule-in 1100ms var(--ease-out) 100ms both; }
+.hero__slide.is-active .hero__title-line { animation: line-in 1100ms var(--ease-out) both; }
+.hero__slide.is-active .hero__title-line:first-child { animation-delay: 120ms; }
+.hero__slide.is-active .hero__title-accent { animation-delay: 280ms; }
+.hero__slide.is-active .hero__text { animation: rise-in 1000ms var(--ease-out) 520ms both; }
+.hero__slide.is-active .hero__ctas { animation: rise-in 1000ms var(--ease-out) 680ms both; }
+/* With reduced motion the words are simply there (base.css shortens durations; this drops the delays). */
+@media (prefers-reduced-motion: reduce) {
+  .hero__slide.is-active :is(.eyebrow, .hero__title-line, .hero__text, .hero__ctas),
+  .hero__slide.is-active .eyebrow--light::before { animation: none; }
+}
 
 .hero__title {
   font-size: var(--fs-hero);
@@ -42,10 +64,28 @@
   font-weight: 400;
   margin: var(--space-3) 0 var(--space-4);
   max-width: 20ch;
-  text-shadow: 0 1px 24px rgba(0, 0, 0, 0.18);
+  line-height: 1.06;
+  letter-spacing: var(--tracking-display);
+  text-shadow: 0 1px 2px rgba(20, 15, 10, 0.18), 0 2px 28px rgba(20, 15, 10, 0.28);
 }
-.hero__text { max-width: 42ch; font-size: var(--fs-md); font-weight: 300; color: rgba(255, 255, 255, 0.92); margin-bottom: var(--space-6); }
-.hero__ctas { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+/* Each line moves as one piece (the <br> between them still ends the first). */
+.hero__title-line { display: inline-block; }
+/* The second line of each heading is set in Cormorant's italic, in light champagne. */
+.hero__title-accent { font-style: italic; color: var(--champagne-300); letter-spacing: 0; }
+.hero__text {
+  max-width: 42ch;
+  font-size: var(--fs-md);
+  font-weight: 400;
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 14px rgba(20, 15, 10, 0.3);
+  margin-bottom: var(--space-6);
+}
+.hero__ctas { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); }
+.hero__ctas .btn { min-height: 50px; padding-inline: 2rem; letter-spacing: 0.12em; }
+.hero__ctas .btn:not(.btn--ghost-light):hover { box-shadow: inset 0 0 0 1px var(--champagne-300); }
+.hero .btn--ghost-light { --btn-bg: rgba(255, 255, 255, 0.06); --btn-border: rgba(255, 255, 255, 0.72); }
+.hero .btn--ghost-light:hover { --btn-bg: var(--white); --btn-fg: var(--ink); --btn-border: var(--white); }
 .hero__controls {
   position: absolute; left: 50%; bottom: var(--space-5);
   transform: translateX(-50%);
@@ -60,14 +100,15 @@
 .hero__arrow:hover { background: rgba(255, 255, 255, 0.15); }
 .hero__dots { display: flex; gap: var(--space-2); }
 .hero__dot { width: 8px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.55); transition: width var(--t) var(--ease), background var(--t); }
-.hero__dot.is-active { width: 24px; background: var(--white); }
+.hero__dot.is-active { width: 24px; background: var(--champagne-300); }
 .hero :focus-visible { outline-color: var(--white); }
 
 @media (max-width: 700px) {
   .hero { height: clamp(520px, 86vh, 680px); }
-  .hero__overlay { background: linear-gradient(0deg, rgba(38, 30, 22, 0.68) 0%, rgba(38, 30, 22, 0.25) 60%, rgba(38, 30, 22, 0.1) 100%); }
+  .hero__video { object-position: 80% center; }
+  .hero__overlay { background: linear-gradient(0deg, rgba(30, 24, 18, 0.74) 0%, rgba(30, 24, 18, 0.56) 38%, rgba(30, 24, 18, 0.3) 62%, rgba(30, 24, 18, 0.1) 100%); }
   .hero__content { justify-content: flex-end; padding-bottom: 5.5rem; }
-  .hero__ctas .btn { flex: 1; }
+  .hero__ctas .btn { flex: 1; padding-inline: 1rem; }
 }
 
 /* ── Categories ─────────────────────────────────────────────── */
@@ -82,7 +123,8 @@
   transition: box-shadow var(--t) var(--ease), border-color var(--t), transform var(--t) var(--ease);
 }
 .category-card .img-frame img { transition: transform 900ms var(--ease); }
-.category-card:hover { box-shadow: var(--shadow); border-color: var(--taupe-300); color: inherit; transform: translate3d(0, -2px, 0); }
+/* Hover: a champagne hairline and a soft, short shadow rather than a heavy drop shadow. */
+.category-card:hover { box-shadow: 0 16px 32px -26px rgba(60, 45, 30, 0.45); border-color: rgba(201, 171, 120, 0.6); color: inherit; transform: translate3d(0, -2px, 0); }
 .category-card:hover .img-frame img { transform: scale(1.04); }
 .category-card__body { display: block; padding: var(--space-4) var(--space-5); }
 .category-card__name { display: block; font-family: var(--font-serif); font-size: var(--fs-lg); color: var(--text); }
@@ -106,7 +148,7 @@
   display: inline-grid; place-items: center;
   width: 56px; height: 56px;
   border-radius: 50%;
-  border: 1px solid var(--taupe);
+  border: 1px solid rgba(201, 171, 120, 0.75);
   color: var(--forest);
   background: rgba(255, 255, 255, 0.6);
   margin-bottom: var(--space-3);

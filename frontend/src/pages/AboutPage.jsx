@@ -25,10 +25,10 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="section" data-reveal>
+      <section className="section">
         <div className="container about-intro">
-          <h2>{about.introHeading}</h2>
-          <div>
+          <h2 data-reveal="left">{about.introHeading}</h2>
+          <div data-reveal="right" style={{ '--reveal-delay': '140ms' }}>
             {about.introParagraphs
               .filter((p) => p.trim())
               .map((p, i) => (
@@ -40,8 +40,8 @@ export default function AboutPage() {
 
       <section className="section section--beige">
         <div className="container editorial">
-          <Img name={about.philosophyImage} ratio="4 / 5" sizes="(max-width: 900px) 100vw, 55vw" />
-          <div className="editorial__text">
+          <Img name={about.philosophyImage} ratio="4 / 5" sizes="(max-width: 900px) 100vw, 55vw" reveal="image" />
+          <div className="editorial__text" data-reveal="right" style={{ '--reveal-delay': '140ms' }}>
             {about.philosophyEyebrow && <p className="eyebrow">{about.philosophyEyebrow}</p>}
             <h2>{about.philosophyHeading}</h2>
             <ul className="principles" role="list">
@@ -64,7 +64,7 @@ export default function AboutPage() {
 
       <section className="section" id="materials" aria-labelledby="mat-title">
         <div className="container">
-          <div className="section-head">
+          <div className="section-head" data-reveal>
             <div>
               <p className="eyebrow">Material selection</p>
               <h2 id="mat-title">Our fabrics</h2>
@@ -84,8 +84,8 @@ export default function AboutPage() {
 
       <section className="section section--beige">
         <div className="container editorial editorial--reverse">
-          <Img name={about.approachImage} ratio="4 / 3" sizes="(max-width: 900px) 100vw, 55vw" />
-          <div className="editorial__text">
+          <Img name={about.approachImage} ratio="4 / 3" sizes="(max-width: 900px) 100vw, 55vw" reveal="image" />
+          <div className="editorial__text" data-reveal="right" style={{ '--reveal-delay': '140ms' }}>
             {about.approachEyebrow && <p className="eyebrow">{about.approachEyebrow}</p>}
             <h2>{about.approachHeading}</h2>
             <p>{about.approachText}</p>

@@ -1,39 +1,102 @@
 /* ── Motion ──────────────────────────────────────────────────
    FLONEA's shared entrance animations. Only `opacity` and `transform` are animated (no layout work),
    and the whole system is switched on by lib/motion.js — so without JavaScript, or with
-   `prefers-reduced-motion: reduce`, nothing is hidden and nothing moves. Durations and the easing curve
-   come from the existing tokens (styles/tokens.css).
+   `prefers-reduced-motion: reduce`, nothing is hidden and nothing moves.
 
-   Two attributes:
-     data-reveal          the element itself fades and rises into place
-     data-reveal-group    its direct children do, one shortly after the other
-   Add `="fast"` for the quicker, more practical feel used in the Admin. */
+   Three attributes:
+     data-reveal          the element itself arrives
+     data-reveal-group    its direct children arrive one shortly after another, as soon as the group
+                          comes into view
+     data-reveal-each     each direct child arrives when it comes into view itself, staggered with the
+                          others arriving at the same moment (long product grids: row by row)
 
-html[data-motion='on'] [data-reveal]:not(.is-revealed),
-html[data-motion='on'] [data-reveal-group]:not(.is-revealed) > * {
-  opacity: 0;
-  transform: translate3d(0, var(--reveal-shift, 14px), 0);
+   A value picks the gesture:
+     (none)   fade and rise a little             section headings, card grids
+     left     fade in from the left              text set in a left-hand column
+     right    fade in from the right             text set in a right-hand column
+     fade     fade only
+     image    fade while the photograph inside settles from a slight zoom
+     fast     the quick, practical version used in the Admin and the account pages
+
+   The storefront's entrances are slow and settle without a bounce (--ease-out); the fade itself is a
+   little quicker than the movement, so the content is readable almost at once. A wrapper may delay
+   its own entrance with `style="--reveal-delay: 160ms"`. */
+
+[data-reveal],
+[data-reveal-group],
+[data-reveal-each] {
+  --reveal-x: 0px;
+  --reveal-y: 24px;
+  --reveal-time: var(--t-reveal);
+  --reveal-fade: 750ms;
+  --reveal-ease: var(--ease-out);
+  --reveal-step: 90ms;
 }
-html[data-motion='on'] [data-reveal],
-html[data-motion='on'] [data-reveal-group] > * {
-  transition: opacity var(--reveal-time, var(--t-slow)) var(--ease), transform var(--reveal-time, var(--t-slow)) var(--ease);
-}
-[data-reveal='fast'],
-[data-reveal-group='fast'] {
+[data-reveal='left'], [data-reveal-group='left'], [data-reveal-each='left'] { --reveal-x: -36px; --reveal-y: 0px; }
+[data-reveal='right'], [data-reveal-group='right'], [data-reveal-each='right'] { --reveal-x: 36px; --reveal-y: 0px; }
+[data-reveal='fade'], [data-reveal-group='fade'], [data-reveal-each='fade'] { --reveal-y: 0px; }
+[data-reveal='image'] { --reveal-y: 0px; --reveal-time: 1600ms; --reveal-fade: 900ms; }
+[data-reveal='fast'], [data-reveal-group='fast'], [data-reveal-each='fast'] {
+  --reveal-y: 8px;
   --reveal-time: var(--t);
-  --reveal-shift: 8px;
+  --reveal-fade: var(--t);
+  --reveal-ease: var(--ease);
   --reveal-step: 30ms;
 }
 
-/* The stagger: each child starts a moment after the one before, levelling off so a long list never
-   keeps the reader waiting. */
-html[data-motion='on'] [data-reveal-group] > *:nth-child(2) { transition-delay: calc(var(--reveal-step, 45ms) * 1); }
-html[data-motion='on'] [data-reveal-group] > *:nth-child(3) { transition-delay: calc(var(--reveal-step, 45ms) * 2); }
-html[data-motion='on'] [data-reveal-group] > *:nth-child(4) { transition-delay: calc(var(--reveal-step, 45ms) * 3); }
-html[data-motion='on'] [data-reveal-group] > *:nth-child(5) { transition-delay: calc(var(--reveal-step, 45ms) * 4); }
-html[data-motion='on'] [data-reveal-group] > *:nth-child(6) { transition-delay: calc(var(--reveal-step, 45ms) * 5); }
-html[data-motion='on'] [data-reveal-group] > *:nth-child(7) { transition-delay: calc(var(--reveal-step, 45ms) * 6); }
-html[data-motion='on'] [data-reveal-group] > *:nth-child(n + 8) { transition-delay: calc(var(--reveal-step, 45ms) * 7); }
+/* Narrower screens: sideways entrances travel less, and on a phone they rise instead — a column of
+   text has nowhere to come in from, and nothing may ever push the page sideways. */
+@media (max-width: 1100px) {
+  [data-reveal='left'], [data-reveal-group='left'], [data-reveal-each='left'] { --reveal-x: -20px; }
+  [data-reveal='right'], [data-reveal-group='right'], [data-reveal-each='right'] { --reveal-x: 20px; }
+}
+@media (max-width: 700px) {
+  [data-reveal='left'], [data-reveal-group='left'], [data-reveal-each='left'],
+  [data-reveal='right'], [data-reveal-group='right'], [data-reveal-each='right'] { --reveal-x: 0px; --reveal-y: 20px; }
+}
+
+/* Waiting to arrive. */
+html[data-motion='on'] [data-reveal]:not(.is-revealed),
+html[data-motion='on'] [data-reveal-group]:not(.is-revealed) > *,
+html[data-motion='on'] [data-reveal-each] > :not(.is-revealed) {
+  opacity: 0;
+  transform: translate3d(var(--reveal-x), var(--reveal-y), 0);
+}
+html[data-motion='on'] [data-reveal],
+html[data-motion='on'] [data-reveal-group] > *,
+html[data-motion='on'] [data-reveal-each] > * {
+  transition:
+    opacity var(--reveal-fade) var(--ease),
+    transform var(--reveal-time) var(--reveal-ease);
+  transition-delay: calc(var(--reveal-step) * var(--reveal-i, 0) + var(--reveal-delay, 0ms));
+}
+
+/* `image`: the frame fades in while the photograph settles from a slight zoom — the movement stays
+   inside the frame, so nothing around it shifts. */
+html[data-motion='on'] [data-reveal='image'] img {
+  transition: transform var(--reveal-time) var(--reveal-ease);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+html[data-motion='on'] [data-reveal='image']:not(.is-revealed) img { transform: scale(1.07); }
+
+/* The stagger within a group: each child starts a moment after the one before, levelling off so a
+   long list never keeps the reader waiting. (data-reveal-each numbers its children in lib/motion.js.) */
+html[data-motion='on'] [data-reveal-group] > :nth-child(2) { --reveal-i: 1; }
+html[data-motion='on'] [data-reveal-group] > :nth-child(3) { --reveal-i: 2; }
+html[data-motion='on'] [data-reveal-group] > :nth-child(4) { --reveal-i: 3; }
+html[data-motion='on'] [data-reveal-group] > :nth-child(5) { --reveal-i: 4; }
+html[data-motion='on'] [data-reveal-group] > :nth-child(6) { --reveal-i: 5; }
+html[data-motion='on'] [data-reveal-group] > :nth-child(7) { --reveal-i: 6; }
+html[data-motion='on'] [data-reveal-group] > :nth-child(n + 8) { --reveal-i: 7; }
+
+/* Content that is already on screen when a page opens arrives with the page, at once (lib/motion.js
+   adds this class for a single style update). */
+html[data-motion='on'] .reveal-now,
+html[data-motion='on'] .reveal-now * { transition: none !important; }
+
+/* ── Page arrival ────────────────────────────────────────────
+   Moving between storefront pages, the new page's content fades up into place (components/layout/
+   Layout.jsx, Web Animations API) — no exit animation, so the next page is never held back. */
 
 /* ── Shared gestures ─────────────────────────────────────────
    Small, repeatable movements used across the site. */
@@ -49,4 +112,16 @@ html[data-motion='on'] [data-reveal-group] > *:nth-child(n + 8) { transition-del
 /* Content arriving in place (dialog panels, status messages). */
 @keyframes rise-in {
   from { opacity: 0; transform: translate3d(0, 10px, 0); }
+}
+/* Words arriving in place, a little further and slower (the home hero, line by line). */
+@keyframes line-in {
+  from { opacity: 0; transform: translate3d(0, 0.42em, 0); }
+}
+/* A fine rule drawing itself from the left (the eyebrow over the hero). */
+@keyframes rule-in {
+  from { transform: scaleX(0); }
+}
+/* Arriving from the left. */
+@keyframes slide-in {
+  from { opacity: 0; transform: translate3d(-14px, 0, 0); }
 }

@@ -59,6 +59,7 @@ publishable-key variable (that would give every visitor full database access).
 | `npm start` | Start |
 | `npm test` | Unit + HTTP tests (no network, no database) |
 | `npm run storage:setup` | Creates the `site-images` Storage bucket for Admin image uploads (safe to run again) |
+| `npm run storage:setup-videos -- --project <ref>` | Creates the `site-videos` Storage bucket for the homepage hero video. Refuses to run unless `<ref>` matches the project in `SUPABASE_URL`; `--dry-run` only prints the plan; does nothing if the bucket exists |
 | `npm run test:live` | Read-only tests against the real project (needs `.env`) — see below |
 | `LIVE_WRITE_TESTS=1 npm run test:live` | Also runs `test/live/customer-journey.test.js`: two confirmed test customers (Auth admin API, no e-mail), one real Cash on Delivery order, My Orders, another customer's access, a status change, profile, password, logout — then removes everything it created. Needs `SUPABASE_SECRET_KEY`. |
 
@@ -213,4 +214,24 @@ What the server does with an upload:
 images), 50 MB per file, image types only. Only this API writes to it, with the secret key, so it needs no
 Storage policies; the publishable key cannot upload. Images referenced by URL are not copied: only their
 address is saved, exactly as before.
+
+## Homepage hero video (Hero Display Mode)
+
+Admin → Content → Hero holds the whole hero: **Hero Display Mode** (Image Slideshow or Video Hero), the
+video, and the slides. It is stored in `site_content` (section `home`) as `hero.mode` and `hero.video` next
+to the existing `hero.slides` — no migration. Missing or unknown `mode` means `slideshow`, so existing
+installations are unchanged until an Admin chooses Video Hero and saves.
+
+| Endpoint | What it does |
+| --- | --- |
+| `POST /api/admin/uploads/video` | The raw video file is the request body (`Content-Type: video/mp4` or `video/webm`), up to **50 MB**, Admin session required. The type is read from the file's bytes (MP4 `ftyp` brands, WebM); QuickTime `.mov` and anything else is refused with 415, over 50 MB with 413. Stores `uploads/<year>/<month>/<uuid>/video.<ext>` in the public `site-videos` bucket (never overwritten; a failed upload is removed) and answers `201 { video: { url, path, type, bytes, sha256 } }`. |
+
+`PUT /api/admin/content/home` checks the hero: `mode` must be `slideshow` or `video`, Video Hero needs a
+video, and `hero.video.src` must be the address of a video uploaded to this project's `site-videos` bucket
+(400 `invalid_hero_video` otherwise). Replacing or removing the video only changes the saved address; the
+files stay in the bucket, so nothing is lost. There is no API to delete videos.
+
+**Bucket:** `site-videos`, created by `npm run storage:setup-videos -- --project <ref>` — public to read
+(the homepage plays the video), 50 MB per file, `video/mp4` and `video/webm` only, no Storage policies (only
+this API writes to it, with the secret key).
 

@@ -1,7 +1,13 @@
 /* ── Announcement ───────────────────────────────────────────── */
 .announcement { background: var(--forest); color: var(--white); font-size: var(--fs-xs); letter-spacing: 0.06em; }
 .announcement__inner { display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 36px; }
-.announcement p { margin: 0; text-align: center; }
+.announcement p { margin: 0; text-align: center; text-wrap: balance; }
+.announcement a { text-decoration-color: rgba(232, 213, 174, 0.75); }
+/* On a phone the message takes two even lines instead of leaving "AI | Details" alone on the second. */
+@media (max-width: 600px) {
+  .announcement { letter-spacing: 0.03em; }
+  .announcement p { line-height: 1.45; padding-block: 0.4rem; }
+}
 .announcement a { color: var(--white); text-decoration: underline; text-underline-offset: 3px; }
 .announcement a:hover { color: var(--champagne-200); }
 .announcement__sep { margin: 0 0.6rem; opacity: 0.5; }
@@ -175,11 +181,13 @@ a.logo:hover .logo__img { opacity: 0.78; }
 .footer__col a { color: var(--text-body); }
 .footer__col a:hover { color: var(--forest); }
 .footer__news p { font-size: var(--fs-sm); color: var(--text-muted); }
-.footer__bottom { background: var(--taupe); color: var(--black); font-size: var(--fs-xs); }
+/* The closing line continues the footer's colour behind a hairline, instead of a solid taupe band. */
+.footer__bottom { background: var(--beige-100); color: var(--text-muted); font-size: var(--fs-xs); border-top: 1px solid rgba(138, 127, 116, 0.28); }
+.footer__bottom a { color: var(--text-body); }
 .footer__bottom-inner { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); min-height: 52px; flex-wrap: wrap; padding-block: var(--space-3); }
 .footer__bottom p { margin: 0; }
 .footer__bottom ul { display: flex; gap: var(--space-5); list-style: none; margin: 0; padding: 0; }
-.footer__bottom a:hover { color: var(--forest-700); text-decoration: underline; }
+.footer__bottom a:hover { color: var(--forest-700); text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 1000px) {
   .footer__grid { grid-template-columns: repeat(3, 1fr); }

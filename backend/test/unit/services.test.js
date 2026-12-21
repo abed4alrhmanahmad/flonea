@@ -368,3 +368,65 @@ test('image uploads: type from the bytes, size limit while streaming, optimized 
   await assert.rejects(service.removeImage({ id: 'a' }, 'https://p.supabase.co/storage/v1/object/public/site-images/../../secret/1600w.webp'), (e) => e.status === 400)
   assert.deepEqual(await service.removeImage({ id: 'a' }, image.url), { removed: 0 })
 })
+
+test('hero video uploads: type from the bytes, 50 MB limit, new file per upload in site-videos, never overwritten', async () => {
+  const { Readable } = await import('node:stream')
+  const { createHash } = await import('node:crypto')
+  const { createUploadService, detectVideo, MAX_VIDEO_BYTES, VIDEO_BUCKET } = await import('../../src/services/uploadService.js')
+  assert.equal(VIDEO_BUCKET, 'site-videos')
+  assert.equal(MAX_VIDEO_BYTES, 50 * 1024 * 1024)
+  const box = (brand) => Buffer.concat([Buffer.from([0, 0, 0, 0x20]), Buffer.from('ftyp'), Buffer.from(brand), Buffer.alloc(20)])
+  assert.deepEqual(detectVideo(box('isom')), { type: 'video/mp4', ext: 'mp4' })
+  assert.deepEqual(detectVideo(box('mp42')), { type: 'video/mp4', ext: 'mp4' })
+  assert.deepEqual(detectVideo(Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2])), { type: 'video/webm', ext: 'webm' })
+  assert.throws(() => detectVideo(box('qt  ')), (e) => e.status === 415 && /MP4/.test(e.message))
+  assert.throws(() => detectVideo(box('heic')), (e) => e.status === 415)
+  assert.throws(() => detectVideo(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])), (e) => e.status === 415, 'a PNG renamed .mp4')
+  assert.throws(() => detectVideo(Buffer.from('not really a video at all')), (e) => e.status === 415)
+  assert.throws(() => detectVideo(box('isom'), MAX_VIDEO_BYTES + 1), (e) => e.status === 413 && /50 MB/.test(e.message))
+  assert.throws(() => detectVideo(Buffer.alloc(0), 0), (e) => e.status === 400)
+
+  const req = (buf, headers = {}) => Object.assign(Readable.from([buf]), { headers })
+  const stored = []
+  const removed = []
+  let failWith = null
+  const storage = (bucket) => ({
+    upload: async (p, body, opts) => {
+      const bytes = Buffer.concat(await body.toArray())
+      if (failWith) return { error: { message: failWith } }
+      stored.push({ bucket, p, bytes, opts })
+      return { error: null }
+    },
+    getPublicUrl: (p) => ({ data: { publicUrl: `https://p.supabase.co/storage/v1/object/public/${bucket}/${p}` } }),
+    remove: async (paths) => (removed.push(...paths), { error: null }),
+  })
+  const service = createUploadService({ gateway: { service: { storage: { from: storage } } }, now: () => new Date('2026-12-21T10:00:00Z') })
+  const mp4 = box('isom')
+  const a = await service.uploadVideoFromRequest({ id: 'admin' }, req(mp4, { 'content-length': String(mp4.length) }))
+  assert.match(a.path, /^uploads\/2026\/12\/[0-9a-f-]{36}\/video\.mp4$/)
+  assert.equal(a.url, `https://p.supabase.co/storage/v1/object/public/site-videos/${a.path}`)
+  assert.equal(a.type, 'video/mp4')
+  assert.equal(a.bytes, mp4.length)
+  assert.equal(a.sha256, createHash('sha256').update(mp4).digest('hex'))
+  assert.equal(stored[0].bucket, 'site-videos')
+  assert.ok(stored[0].bytes.equals(mp4), 'stored byte for byte')
+  assert.equal(stored[0].opts.upsert, false)
+  assert.equal(stored[0].opts.contentType, 'video/mp4')
+  const b = await service.uploadVideoFromRequest({ id: 'admin' }, req(mp4))
+  assert.notEqual(a.path, b.path, 'a replacement is a new file; the old one is kept')
+
+  assert.ok(service.isVideoUrl(a.url))
+  assert.ok(!service.isVideoUrl(a.url.replace('site-videos', 'site-images')))
+  assert.ok(!service.isVideoUrl('https://evil.example/storage/v1/object/public/site-videos/' + a.path))
+  assert.ok(!service.isVideoUrl(`https://p.supabase.co/storage/v1/object/public/site-videos/uploads/../../secret/video.mp4`))
+  assert.ok(!service.isVideoUrl('/videos/hero-video.mp4'))
+
+  await assert.rejects(service.uploadVideoFromRequest({ id: 'admin' }, req(Buffer.from('<html>'))), (e) => e.status === 415)
+  await assert.rejects(service.uploadVideoFromRequest({ id: 'admin' }, req(Buffer.alloc(10), { 'content-length': String(MAX_VIDEO_BYTES + 1) })), (e) => e.status === 413)
+  failWith = 'Bucket not found'
+  await assert.rejects(service.uploadVideoFromRequest({ id: 'admin' }, req(mp4)), (e) => e.status === 503)
+  failWith = 'network down'
+  await assert.rejects(service.uploadVideoFromRequest({ id: 'admin' }, req(mp4)), (e) => e.status === 502 && /has not been changed/.test(e.message))
+  assert.equal(removed.length, 2, 'a failed upload removes any partial file')
+  await assert.rejects(createUploadService({ gateway: { service: null } }).uploadVideoFromRequest({ id: 'a' }, req(mp4)), (e) => e.status === 503)
+})

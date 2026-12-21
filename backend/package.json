@@ -13,6 +13,7 @@
     "test": "node --test \"test/unit/*.test.js\"",
     "test:live": "node --env-file-if-exists=.env --test \"test/live/*.test.js\"",
     "storage:setup": "node --env-file-if-exists=.env scripts/setup-storage.mjs",
+    "storage:setup-videos": "node --env-file-if-exists=.env scripts/setup-video-storage.mjs",
     "previews:setup": "node --env-file-if-exists=.env scripts/setup-previews.mjs"
   },
   "dependencies": {

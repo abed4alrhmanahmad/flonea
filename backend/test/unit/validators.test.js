@@ -123,3 +123,21 @@ test('checkout requests: identifiers only, sane sizes; prices from the browser a
   assert.equal(newsletterBody.parse({ email: '  Someone@Example.COM ' }).email, 'someone@example.com')
   assert.ok(!newsletterBody.safeParse({ email: 'not-an-email' }).success)
 })
+
+test('the hero display mode and video are checked; older content without them still saves', () => {
+  const VIDEO = 'https://wxyz.supabase.co/storage/v1/object/public/site-videos/uploads/2026/12/0b6a1c1e-7d39-4f7e-9c4a-2d1f5e8a9b10/video.mp4'
+  const home = (hero) => ({ ...seed.content.home, hero: { ...seed.content.home.hero, ...hero } })
+  const { mode: _m, video: _v, ...legacyHero } = seed.content.home.hero
+  const legacy = admin.contentBody.safeParse({ value: { ...seed.content.home, hero: legacyHero } })
+  assert.deepEqual(issues(legacy), [])
+  assert.equal(legacy.data.value.hero.mode, 'slideshow', 'missing mode means the slideshow')
+  assert.equal(legacy.data.value.hero.slides.length, seed.content.home.hero.slides.length, 'slides are kept')
+  assert.deepEqual(issues(admin.contentBody.safeParse({ value: home({ mode: 'video', video: { src: VIDEO, name: 'hero.mp4', type: 'video/mp4', bytes: 1200000, sha256: 'a'.repeat(64), uploadedAt: '2026-12-21T10:00:00.000Z' } }) })), [])
+  assert.deepEqual(issues(admin.contentBody.safeParse({ value: home({ mode: 'slideshow', video: { src: VIDEO } }) })), [], 'the video is kept while the slideshow is shown')
+  assert.ok(!admin.contentBody.safeParse({ value: home({ mode: 'video', video: { src: '' } }) }).success, 'Video Hero needs a video')
+  assert.ok(!admin.contentBody.safeParse({ value: home({ mode: 'both' }) }).success)
+  assert.ok(!admin.contentBody.safeParse({ value: home({ mode: 'video', video: { src: 'https://evil.example/v.mp4' } }) }).success)
+  assert.ok(!admin.contentBody.safeParse({ value: home({ mode: 'video', video: { src: VIDEO.replace('https', 'javascript') } }) }).success)
+  assert.ok(!admin.contentBody.safeParse({ value: home({ video: { src: VIDEO, bytes: 60 * 1024 * 1024 } }) }).success)
+  assert.ok(!admin.contentBody.safeParse({ value: home({ video: { src: VIDEO, type: 'text/html' } }) }).success)
+})

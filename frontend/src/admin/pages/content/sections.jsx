@@ -8,6 +8,7 @@ import { BENEFIT_ICON_NAMES } from '../../../data/content.js'
 import { KNOWN_PATHS } from '../../../lib/links.js'
 import ImagePicker from '../../components/ImagePicker.jsx'
 import ListEditor from '../../components/ListEditor.jsx'
+import VideoPicker from '../../components/VideoPicker.jsx'
 import { Card, DemoNote, NumberField, ProductThumb, ReorderButtons, SelectField, TextField, Toggle } from '../../components/ui.jsx'
 import { makeId } from '../../../store/schema.js'
 import { moveItem, removeAt, replaceAt } from '../../lib/listUtils.js'
@@ -53,40 +54,90 @@ export function AnnouncementSection({ value, onChange, errors }) {
   )
 }
 
+const HERO_MODE_OPTIONS = [
+  { value: 'slideshow', label: 'Image Slideshow', description: 'The slides below, with arrows and dots when there is more than one. No video is loaded.' },
+  { value: 'video', label: 'Video Hero', description: 'The video fills the hero behind the first shown slide’s words and buttons. Other slides, arrows and dots are hidden (not deleted).' },
+]
+
+/**
+ * The whole homepage hero in one place: display mode, the video, and the slides. Both modes share the
+ * slides' words and buttons — the video only replaces the background — and switching mode never deletes
+ * the other mode's content.
+ */
 export function HeroSection({ value, onChange, errors }) {
+  const mode = value.mode === 'video' ? 'video' : 'slideshow'
+  const firstShown = value.slides.find((s) => s.enabled)
   return (
-    <Card title="Hero" description="The full-width slides at the top of the homepage. The first slide’s headline is the page’s main heading.">
-      <div className="adm-stack">
-        <Toggle checked={value.enabled} onChange={(enabled) => onChange({ ...value, enabled })} label="Show the hero" />
-        {errors['hero.slides'] && <p className="adm-field__error">{errors['hero.slides']}</p>}
-        <ListEditor
-          items={value.slides}
-          onChange={(slides) => onChange({ ...value, slides })}
-          itemLabel={(s) => [s.title1, s.title2].filter(Boolean).join(' ') || 'New slide'}
-          addLabel="Add slide"
-          max={6}
-          newItem={() => ({ id: makeId('slide'), enabled: true, image: 'hero', eyebrow: '', title1: '', title2: '', text: '', primaryLabel: 'Shop Bedding', primaryTo: '/shop', secondaryLabel: '', secondaryTo: '' })}
-          renderItem={(s, update) => (
-            <>
-              <div className="adm-form-grid__full">
-                <ImagePicker label="Hero image" value={s.image} onChange={(image) => update({ image })} error={errors[`hero.${s.id}.image`]} />
-              </div>
-              <TextField label="Eyebrow" value={s.eyebrow} onChange={(eyebrow) => update({ eyebrow })} hint="Small line above the headline" />
-              <span />
-              <TextField label="Headline — line 1" value={s.title1} onChange={(title1) => update({ title1 })} error={errors[`hero.${s.id}.title1`]} required />
-              <TextField label="Headline — line 2" value={s.title2} onChange={(title2) => update({ title2 })} />
-              <div className="adm-form-grid__full">
-                <TextField label="Supporting text" multiline rows={2} value={s.text} onChange={(text) => update({ text })} />
-              </div>
-              <TextField label="Primary button label" value={s.primaryLabel} onChange={(primaryLabel) => update({ primaryLabel })} />
-              <LinkField label="Primary button destination" value={s.primaryTo} onChange={(primaryTo) => update({ primaryTo })} error={errors[`hero.${s.id}.primaryTo`]} />
-              <TextField label="Secondary button label" value={s.secondaryLabel} onChange={(secondaryLabel) => update({ secondaryLabel })} hint="Optional" />
-              <LinkField label="Secondary button destination" value={s.secondaryTo} onChange={(secondaryTo) => update({ secondaryTo })} error={errors[`hero.${s.id}.secondaryTo`]} />
-            </>
-          )}
-        />
-      </div>
-    </Card>
+    <>
+      <Card title="Hero Display Mode" description="Choose what customers see at the top of the homepage. Only one mode is shown at a time; changes go live when you press “Save content”.">
+        <div className="adm-stack">
+          <Toggle checked={value.enabled} onChange={(enabled) => onChange({ ...value, enabled })} label="Show the hero" />
+          <fieldset className="adm-hero-mode">
+            <legend className="visually-hidden">Hero Display Mode</legend>
+            {HERO_MODE_OPTIONS.map((o) => (
+              <label key={o.value} className={`adm-hero-mode__option ${mode === o.value ? 'is-active' : ''}`}>
+                <input type="radio" name="hero-display-mode" value={o.value} checked={mode === o.value} onChange={() => onChange({ ...value, mode: o.value })} />
+                <span>
+                  <strong>{o.label}</strong>
+                  <span className="adm-hero-mode__desc">{o.description}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {errors['hero.video'] && <p className="adm-field__error">{errors['hero.video']}</p>}
+        </div>
+      </Card>
+
+      <Card
+        title="Hero video"
+        description={
+          mode === 'video'
+            ? `Shown behind ${firstShown ? `the first shown slide (“${[firstShown.title1, firstShown.title2].filter(Boolean).join(' ')}”)` : 'the first shown slide'}. Its image is the poster while the video loads and the fallback if it can’t play.`
+            : 'Kept for Video Hero mode. It is not loaded on the homepage while Image Slideshow is selected.'
+        }
+      >
+        <VideoPicker value={value.video} onChange={(video) => onChange({ ...value, video })} />
+      </Card>
+
+      <Card
+        title="Slides"
+        description={
+          mode === 'video'
+            ? 'In Video Hero mode only the first shown slide’s words and buttons appear, over the video. All slides are kept for Image Slideshow mode.'
+            : 'The full-width slides at the top of the homepage. The first slide’s headline is the page’s main heading.'
+        }
+      >
+        <div className="adm-stack">
+          {errors['hero.slides'] && <p className="adm-field__error">{errors['hero.slides']}</p>}
+          <ListEditor
+            items={value.slides}
+            onChange={(slides) => onChange({ ...value, slides })}
+            itemLabel={(s) => [s.title1, s.title2].filter(Boolean).join(' ') || 'New slide'}
+            addLabel="Add slide"
+            max={6}
+            newItem={() => ({ id: makeId('slide'), enabled: true, image: 'hero', eyebrow: '', title1: '', title2: '', text: '', primaryLabel: 'Shop Bedding', primaryTo: '/shop', secondaryLabel: '', secondaryTo: '' })}
+            renderItem={(s, update) => (
+              <>
+                <div className="adm-form-grid__full">
+                  <ImagePicker label="Hero image" value={s.image} onChange={(image) => update({ image })} error={errors[`hero.${s.id}.image`]} />
+                </div>
+                <TextField label="Eyebrow" value={s.eyebrow} onChange={(eyebrow) => update({ eyebrow })} hint="Small line above the headline" />
+                <span />
+                <TextField label="Headline — line 1" value={s.title1} onChange={(title1) => update({ title1 })} error={errors[`hero.${s.id}.title1`]} required />
+                <TextField label="Headline — line 2" value={s.title2} onChange={(title2) => update({ title2 })} />
+                <div className="adm-form-grid__full">
+                  <TextField label="Supporting text" multiline rows={2} value={s.text} onChange={(text) => update({ text })} />
+                </div>
+                <TextField label="Primary button label" value={s.primaryLabel} onChange={(primaryLabel) => update({ primaryLabel })} />
+                <LinkField label="Primary button destination" value={s.primaryTo} onChange={(primaryTo) => update({ primaryTo })} error={errors[`hero.${s.id}.primaryTo`]} />
+                <TextField label="Secondary button label" value={s.secondaryLabel} onChange={(secondaryLabel) => update({ secondaryLabel })} hint="Optional" />
+                <LinkField label="Secondary button destination" value={s.secondaryTo} onChange={(secondaryTo) => update({ secondaryTo })} error={errors[`hero.${s.id}.secondaryTo`]} />
+              </>
+            )}
+          />
+        </div>
+      </Card>
+    </>
   )
 }
 

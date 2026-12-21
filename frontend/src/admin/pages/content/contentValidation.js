@@ -4,6 +4,7 @@
  */
 import { isImageRef } from '../../../data/images.js'
 import { isHttpsUrl, isSitePath } from '../../../lib/links.js'
+import { isHeroVideoUrl } from '../../../lib/heroMode.js'
 import { HEX_PATTERN } from '../../lib/productForm.js'
 
 const PATH_MSG = 'Use a site path starting with “/”, e.g. /collections/pillows.'
@@ -37,6 +38,9 @@ export function validateContent(content) {
   // Hero
   const { home } = content
   if (home.hero.enabled && !home.hero.slides.some((s) => s.enabled)) e['hero.slides'] = 'Turn on at least one slide, or hide the hero section.'
+  if (home.hero.mode === 'video' && !isHeroVideoUrl(home.hero.video?.src)) {
+    e['hero.video'] = 'Video Hero needs a video: upload one below, or choose Image Slideshow.'
+  }
   for (const s of home.hero.slides) {
     text(`hero.${s.id}.title1`, s.title1, 'the first headline line', 80)
     image(`hero.${s.id}.image`, s.image)

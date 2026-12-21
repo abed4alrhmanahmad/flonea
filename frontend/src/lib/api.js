@@ -152,3 +152,44 @@ export async function uploadAdminImage(file, { onProgress } = {}) {
     xhr.send(file)
   })
 }
+
+/**
+ * Uploads the homepage hero video (Admin → Content → Hero). Resolves { url, path, type, bytes, sha256 };
+ * `onProgress(0..1)` follows the upload, and aborting `signal` cancels it (nothing is saved then — the
+ * hero keeps its current video until the Admin saves). MP4/WebM up to 50 MB; the API re-checks the type
+ * from the file's bytes.
+ */
+export async function uploadAdminVideo(file, { onProgress, signal } = {}) {
+  const token = await tokenSource?.getAccessToken?.()
+  if (!token) throw new ApiError(401, 'auth_required', 'Your session has ended. Please sign in again.')
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new ApiError(0, 'aborted', 'The upload was cancelled.'))
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${BASE}/api/admin/uploads/video`)
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
+    xhr.setRequestHeader('Accept', 'application/json')
+    xhr.timeout = 15 * 60 * 1000
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
+    const onAbort = () => xhr.abort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const done = () => signal?.removeEventListener('abort', onAbort)
+    xhr.onload = () => {
+      done()
+      let data = null
+      try {
+        data = JSON.parse(xhr.responseText)
+      } catch {
+        // not JSON
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && data?.video?.url) return resolve(data.video)
+      if (xhr.status === 401) tokenSource?.onUnauthorized?.()
+      const error = data?.error ?? {}
+      reject(new ApiError(xhr.status, error.code ?? 'upload_failed', error.message ?? STATUS_MESSAGES[xhr.status] ?? 'The video could not be uploaded. Please try again.'))
+    }
+    xhr.onabort = () => (done(), reject(new ApiError(0, 'aborted', 'The upload was cancelled. The current video has not been changed.')))
+    xhr.onerror = () => (done(), reject(new ApiError(0, 'network_error', 'The upload was interrupted. Please check your connection and try again — the current video has not been changed.')))
+    xhr.ontimeout = () => (done(), reject(new ApiError(0, 'timeout', 'The upload took too long. Please try again with a smaller video or a better connection.')))
+    xhr.send(file)
+  })
+}
