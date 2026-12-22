@@ -44,6 +44,103 @@ test('every admin request re-checks the session with Supabase Auth and the allow
   await assert.rejects(auth.verify('signed-out-token'), (e) => e.status === 401 && e.code === 'session_expired')
 })
 
+/** Supabase Auth stand-in for the admin's own account: one admin, owner@example.com, password "Right-Pass-2026". */
+function fakeAccountAuthApi({ email = 'owner@example.com', autoconfirm = true, updateError = null, otherUserFor = null } = {}) {
+  const seen = { signIns: [], signedOut: [], updates: [] }
+  const api = {
+    seen,
+    signInWithReason: async (address, password) => {
+      seen.signIns.push(address)
+      if (password !== 'Right-Pass-2026') return { error: 'invalid_credentials' }
+      const id = address === otherUserFor ? 'someone-else' : 'owner'
+      const n = seen.signIns.length
+      return { session: { accessToken: `fresh-${n}`, refreshToken: `fresh-refresh-${n}`, expiresAt: 2000000000, user: { id, email: address } } }
+    },
+    signOut: async (token) => seen.signedOut.push(token),
+    getFullUser: async (token) => (token === 'current' ? { id: 'owner', email, new_email: autoconfirm ? undefined : 'pending@example.com' } : null),
+    updateUser: async (token, changes, redirectTo) => {
+      seen.updates.push([token, changes, redirectTo])
+      if (updateError) return { error: updateError }
+      if (changes.email) return { user: autoconfirm ? { id: 'owner', email: changes.email } : { id: 'owner', email, new_email: changes.email } }
+      return { user: { id: 'owner', email } }
+    },
+  }
+  return api
+}
+const owner = { id: 'owner', email: 'owner@example.com', name: 'Store Owner' }
+
+test('admin account: the current email and a pending change come fresh from Supabase Auth', async () => {
+  const auth = createAuthService({ authApi: fakeAccountAuthApi({ autoconfirm: false }), gateway: fakeGateway() })
+  assert.deepEqual(await auth.account('current'), { account: { email: 'owner@example.com', pendingEmail: 'pending@example.com' } })
+  await assert.rejects(auth.account('signed-out'), (e) => e.status === 401 && e.code === 'session_expired')
+})
+
+test('admin account: changing the email re-checks the current password and uses Supabase’s email-change flow', async () => {
+  const authApi = fakeAccountAuthApi()
+  const auth = createAuthService({ authApi, gateway: fakeGateway(), allowedOrigins: ['https://flonea.example'] })
+  // Same address, wrong password: refused before Supabase changes anything.
+  await assert.rejects(auth.changeEmail(owner, 'current', { email: 'owner@example.com', currentPassword: 'Right-Pass-2026' }), (e) => e.status === 400 && e.code === 'same_email' && e.extra.fields[0].path === 'email')
+  await assert.rejects(auth.changeEmail(owner, 'current', { email: 'new@example.com', currentPassword: 'wrong' }), (e) => e.status === 400 && e.code === 'wrong_password' && e.extra.fields[0].path === 'currentPassword')
+  assert.equal(authApi.seen.updates.length, 0)
+  assert.deepEqual(authApi.seen.signIns, ['owner@example.com'], 'the password is checked against the signed-in admin’s own address')
+
+  // Email confirmation off (this project): the change applies at once; the extra check session is ended.
+  const done = await auth.changeEmail(owner, 'current', { email: 'new@example.com', currentPassword: 'Right-Pass-2026', redirectTo: 'https://flonea.example/admin/settings?x=1' })
+  assert.deepEqual(done, { account: { email: 'new@example.com', pendingEmail: '' }, confirmationRequired: false })
+  assert.deepEqual(authApi.seen.updates.at(-1), ['current', { email: 'new@example.com' }, 'https://flonea.example/admin/settings'])
+  assert.deepEqual(authApi.seen.signedOut, ['fresh-2'])
+
+  // Links may only return to an Admin page on an allowed origin.
+  await auth.changeEmail(owner, 'current', { email: 'new@example.com', currentPassword: 'Right-Pass-2026', redirectTo: 'https://evil.example/admin/settings' })
+  assert.equal(authApi.seen.updates.at(-1)[2], undefined)
+  await auth.changeEmail(owner, 'current', { email: 'new@example.com', currentPassword: 'Right-Pass-2026', redirectTo: 'https://flonea.example/account/settings' })
+  assert.equal(authApi.seen.updates.at(-1)[2], undefined)
+})
+
+test('admin account: with email confirmation on, the change waits for the link; Supabase refusals become clear messages', async () => {
+  const pending = createAuthService({ authApi: fakeAccountAuthApi({ autoconfirm: false }), gateway: fakeGateway() })
+  assert.deepEqual(await pending.changeEmail(owner, 'current', { email: 'new@example.com', currentPassword: 'Right-Pass-2026' }), {
+    account: { email: 'owner@example.com', pendingEmail: 'new@example.com' },
+    confirmationRequired: true,
+  })
+  const taken = createAuthService({ authApi: fakeAccountAuthApi({ updateError: 'email_exists' }), gateway: fakeGateway() })
+  await assert.rejects(taken.changeEmail(owner, 'current', { email: 'taken@example.com', currentPassword: 'Right-Pass-2026' }), (e) => e.status === 409 && e.code === 'email_taken' && e.extra.fields[0].path === 'email')
+  const mailer = createAuthService({ authApi: fakeAccountAuthApi({ updateError: 'email_address_not_authorized' }), gateway: fakeGateway() })
+  await assert.rejects(mailer.changeEmail(owner, 'current', { email: 'new@example.com', currentPassword: 'Right-Pass-2026' }), (e) => e.code === 'email_unavailable' && /custom SMTP/.test(e.message))
+})
+
+test('admin account: a password change is made with a fresh session, which replaces this browser’s session', async () => {
+  const authApi = fakeAccountAuthApi()
+  const auth = createAuthService({ authApi, gateway: fakeGateway() })
+  await assert.rejects(auth.changePassword(owner, { currentPassword: 'wrong', newPassword: 'New-Linen-Pass-9' }), (e) => e.status === 400 && e.code === 'wrong_password')
+  assert.equal(authApi.seen.updates.length, 0, 'nothing is changed without the right current password')
+
+  const { session } = await auth.changePassword(owner, { currentPassword: 'Right-Pass-2026', newPassword: 'New-Linen-Pass-9' })
+  // Supabase keeps the session that made the change and signs out every other one, so the change is
+  // made with the fresh session from the password check and that session is handed back.
+  assert.deepEqual(authApi.seen.updates.at(-1), ['fresh-2', { password: 'New-Linen-Pass-9' }, undefined])
+  assert.deepEqual(session, { accessToken: 'fresh-2', refreshToken: 'fresh-refresh-2', expiresAt: 2000000000, user: { id: 'owner', email: 'owner@example.com', name: 'Store Owner' } })
+  assert.deepEqual(authApi.seen.signedOut, [], 'the new session is kept')
+  assert.equal(JSON.stringify(session).includes('New-Linen-Pass-9'), false)
+
+  // Refused by Supabase: the extra session is ended and the admin keeps the current one.
+  for (const [code, expected] of [['weak_password', 'weak_password'], ['same_password', 'same_password'], ['reauthentication_needed', 'reauthentication_needed']]) {
+    const refusing = fakeAccountAuthApi({ updateError: code })
+    const service = createAuthService({ authApi: refusing, gateway: fakeGateway() })
+    await assert.rejects(service.changePassword(owner, { currentPassword: 'Right-Pass-2026', newPassword: 'New-Linen-Pass-9' }), (e) => e.code === expected)
+    assert.deepEqual(refusing.seen.signedOut, ['fresh-1'], code)
+  }
+})
+
+test('admin account: a password check that signs in as another user is refused and that session ended', async () => {
+  const authApi = fakeAccountAuthApi({ otherUserFor: 'owner@example.com' })
+  const auth = createAuthService({ authApi, gateway: fakeGateway() })
+  await assert.rejects(auth.changePassword(owner, { currentPassword: 'Right-Pass-2026', newPassword: 'New-Linen-Pass-9' }), (e) => e.status === 401 && e.code === 'session_expired')
+  await assert.rejects(auth.changeEmail(owner, 'current', { email: 'new@example.com', currentPassword: 'Right-Pass-2026' }), (e) => e.status === 401)
+  assert.equal(authApi.seen.updates.length, 0)
+  assert.deepEqual(authApi.seen.signedOut, ['fresh-1', 'fresh-2'])
+})
+
 test('Supabase Auth REST client: wrong credentials → null, rate limits and outages → clear errors, no session kept', async () => {
   const replies = []
   const fetchImpl = async (url, init) => {

@@ -6,7 +6,7 @@ import { Router } from 'express'
 import { requireAdmin, requireCustomer, optionalCustomer } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { newsletterBody, orderBody, quoteBody } from '../validators/public.js'
-import { loginBody, refreshBody } from '../validators/auth.js'
+import { adminEmailChangeBody, adminPasswordChangeBody, loginBody, refreshBody } from '../validators/auth.js'
 import * as a from '../validators/admin.js'
 import * as c from '../validators/account.js'
 import * as ai from '../validators/ai.js'
@@ -68,6 +68,11 @@ export function createRoutes({ controllers, auth, account, limits, isProduction 
   // ─── Admin (every route below requires a signed-in admin) ──────────────────
   const adminRouter = Router()
   adminRouter.use(requireAdmin(auth))
+  // The signed-in admin's own sign-in details (Admin → Settings). Both changes re-check the current password.
+  adminRouter.get('/account', session.account)
+  adminRouter.put('/account/email', limits.adminAccount, validate({ body: adminEmailChangeBody }), session.changeEmail)
+  adminRouter.put('/account/password', limits.adminAccount, validate({ body: adminPasswordChangeBody }), session.changePassword)
+
   adminRouter.get('/store', admin.store)
   adminRouter.get('/orders', admin.orders)
   adminRouter.get('/activity', admin.activity)

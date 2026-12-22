@@ -99,7 +99,8 @@ let tokenSource = null
 
 /**
  * Connects the Admin session (admin/auth/apiAuthProvider.js): `getAccessToken()` returns a fresh token
- * (refreshing it when needed) and `onUnauthorized()` signs the browser out when the server refuses it.
+ * (refreshing it when needed) and `onUnauthorized(token)` signs the browser out when the server refuses
+ * the token it was given (a refusal for an older token, e.g. one replaced by a password change, does not).
  */
 export function setAdminTokenSource(source) {
   tokenSource = source
@@ -111,7 +112,7 @@ export async function adminRequest(path, options = {}) {
   try {
     return await request(`/admin${path}`, { ...options, token })
   } catch (error) {
-    if (error.status === 401) tokenSource?.onUnauthorized?.()
+    if (error.status === 401) tokenSource?.onUnauthorized?.(token)
     throw error
   }
 }
@@ -143,7 +144,7 @@ export async function uploadAdminImage(file, { onProgress } = {}) {
         // not JSON
       }
       if (xhr.status >= 200 && xhr.status < 300 && data?.image?.url) return resolve(data.image)
-      if (xhr.status === 401) tokenSource?.onUnauthorized?.()
+      if (xhr.status === 401) tokenSource?.onUnauthorized?.(token)
       const error = data?.error ?? {}
       reject(new ApiError(xhr.status, error.code ?? 'upload_failed', error.message ?? STATUS_MESSAGES[xhr.status] ?? 'The image could not be uploaded. Please try again.'))
     }
@@ -183,7 +184,7 @@ export async function uploadAdminVideo(file, { onProgress, signal } = {}) {
         // not JSON
       }
       if (xhr.status >= 200 && xhr.status < 300 && data?.video?.url) return resolve(data.video)
-      if (xhr.status === 401) tokenSource?.onUnauthorized?.()
+      if (xhr.status === 401) tokenSource?.onUnauthorized?.(token)
       const error = data?.error ?? {}
       reject(new ApiError(xhr.status, error.code ?? 'upload_failed', error.message ?? STATUS_MESSAGES[xhr.status] ?? 'The video could not be uploaded. Please try again.'))
     }

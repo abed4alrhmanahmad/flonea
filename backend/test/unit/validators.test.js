@@ -141,3 +141,31 @@ test('the hero display mode and video are checked; older content without them st
   assert.ok(!admin.contentBody.safeParse({ value: home({ video: { src: VIDEO, bytes: 60 * 1024 * 1024 } }) }).success)
   assert.ok(!admin.contentBody.safeParse({ value: home({ video: { src: VIDEO, type: 'text/html' } }) }).success)
 })
+
+test('admin passwords: the API and the Admin form apply the same rules', async () => {
+  const { adminNewPassword, adminPasswordChangeBody } = await import('../../src/validators/auth.js')
+  const form = await import(pathToFileURL(path.resolve(import.meta.dirname, '../../../frontend/src/admin/lib/account.js')))
+  const samples = [
+    'Linen-Sheets-2026!', // every rule
+    'Abcdefghij1!', // exactly 12
+    'Short-Pass1!', // 12 with symbol
+    'Short-Pa1!', // 10: too short
+    'linen-sheets-2026!', // no uppercase
+    'LINEN-SHEETS-2026!', // no lowercase
+    'Linen-Sheets-Only!', // no number
+    'LinenSheets20261', // no symbol
+    `Aa1!${'x'.repeat(68)}`, // 72 characters
+    `Aa1!${'x'.repeat(69)}`, // 73 characters
+    `Aa1!${'é'.repeat(40)}`, // 44 characters but 84 bytes
+    'Ünïcödé-Pässwörd-1', // non-ASCII symbols count as symbols
+    '',
+  ]
+  for (const p of samples) {
+    assert.equal(adminNewPassword.safeParse(p).success, form.adminPasswordProblem(p) === '', JSON.stringify(p))
+  }
+  // Mismatched confirmation and an unchanged password are refused, each on its own field.
+  const paths = (body) => issues(adminPasswordChangeBody.safeParse(body)).map((i) => i.split(':')[0])
+  assert.deepEqual(paths({ currentPassword: 'Old-Pass-2026!', newPassword: 'Linen-Sheets-2026!', confirmPassword: 'Linen-Sheets-2026?' }), ['confirmPassword'])
+  assert.deepEqual(paths({ currentPassword: 'Linen-Sheets-2026!', newPassword: 'Linen-Sheets-2026!', confirmPassword: 'Linen-Sheets-2026!' }), ['newPassword'])
+  assert.deepEqual(paths({ currentPassword: 'Old-Pass-2026!', newPassword: 'Linen-Sheets-2026!', confirmPassword: 'Linen-Sheets-2026!' }), [])
+})

@@ -5,6 +5,8 @@ import './styles/base.css'
 import './styles/components.css'
 import './styles/layout.css'
 import './styles/motion.css'
+// Takes an Admin email link's tokens out of the address bar before the router starts (see the file).
+import './admin/auth/adminLink.js'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'

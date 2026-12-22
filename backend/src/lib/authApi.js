@@ -51,7 +51,7 @@ export function createAuthApi({ url, publishableKey, fetchImpl = globalThis.fetc
   const errorCode = (data) => String(data?.error_code ?? data?.code ?? data?.error ?? '')
 
   return {
-    // ─── Customer accounts ─────────────────────────────────────────────────────
+    // ─── Accounts (customers; the Admin also uses these for its own email and password) ───
     /**
      * Creates an account. Returns { session } when e-mail confirmation is off, { confirmationRequired } when
      * a confirmation e-mail was sent, or { error: code } (e.g. 'user_already_exists', 'weak_password').

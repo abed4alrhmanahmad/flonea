@@ -228,6 +228,18 @@ describe('live API against the FLONEA database (read-only)', { skip: !configured
     assert.deepEqual(login.body.error, { code: 'invalid_credentials', message: 'Incorrect email or password.' })
   })
 
+  test('the admin’s own email and password routes refuse missing and forged sessions (nothing is changed)', async () => {
+    const forged = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiLCJyb2xlIjoiYXV0aGVudGljYXRlZCJ9.c2lnbmF0dXJl'
+    const email = { email: 'new-owner@example.com', confirmEmail: 'new-owner@example.com', currentPassword: 'not-the-password' }
+    const password = { currentPassword: 'not-the-password', newPassword: 'Linen-Sheets-2026!', confirmPassword: 'Linen-Sheets-2026!' }
+    for (const [method, p, body] of [['GET', '/api/admin/account'], ['PUT', '/api/admin/account/email', email], ['PUT', '/api/admin/account/password', password]]) {
+      assert.equal((await api(p, { method, body })).status, 401, `${method} ${p} without a session`)
+      const res = await api(p, { method, body, token: forged })
+      assert.equal(res.status, 401, `${method} ${p} with a forged token`)
+      assert.equal(res.body.error.code, 'session_expired')
+    }
+  })
+
   test('customer accounts: account routes need a real session; sign-in and registration refuse bad input without creating anything', async () => {
     for (const p of ['/api/account/me', '/api/account/orders', '/api/account/orders/00000000-0000-4000-8000-000000000000']) {
       assert.equal((await api(p)).status, 401, p)

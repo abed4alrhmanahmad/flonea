@@ -44,6 +44,12 @@ function fakeServices(calls) {
         throw unauthorized('session_expired', 'Your session has expired. Please sign in again.')
       },
       logout: record('logout'),
+      account: async (token) => (calls.push(['account', token]), { account: { email: 'admin@flonea.test', pendingEmail: '' } }),
+      changeEmail: async (admin, token, body) => (calls.push(['changeEmail', admin.id, token, body]), { account: { email: body.email, pendingEmail: '' }, confirmationRequired: false }),
+      changePassword: async (admin, body) => (
+        calls.push(['changePassword', admin.id, body]),
+        { session: { accessToken: 'new-admin-token-dddddddddddddddd', refreshToken: 'r2', expiresAt: 2, user: { id: 'u1', email: 'admin@flonea.test', name: 'Admin' } } }
+      ),
     },
     admin: new Proxy({}, { get: (_t, name) => record(name) }),
     uploads: {
@@ -227,6 +233,115 @@ describe('admin API', () => {
     for (let i = 0; i < 12; i++) last = await request('/api/admin/session', { method: 'POST', body: { email: 'x@example.com', password: 'nope' } })
     assert.equal(last.status, 429)
     assert.equal((await last.json()).error.code, 'rate_limited')
+  })
+})
+
+describe('admin account API (the signed-in admin’s own email and password)', () => {
+  const ROUTES = [['GET', '/api/admin/account'], ['PUT', '/api/admin/account/email'], ['PUT', '/api/admin/account/password']]
+  const goodEmail = { email: ' New.Admin@Example.com ', confirmEmail: 'new.admin@example.com', currentPassword: 'Current-Pass-1' }
+  const goodPassword = { currentPassword: 'Current-Pass-1', newPassword: 'Linen-Sheets-2026!', confirmPassword: 'Linen-Sheets-2026!' }
+
+  test('only a signed-in admin can read or change these details; a customer session cannot', async () => {
+    const before = calls.length
+    for (const [method, path] of ROUTES) {
+      const body = method === 'PUT' ? (path.endsWith('email') ? goodEmail : goodPassword) : undefined
+      const anonymous = await request(path, { method, body })
+      assert.equal(anonymous.status, 401, `${method} ${path}`)
+      assert.equal(anonymous.headers.get('cache-control'), 'no-store')
+      assert.equal((await request(path, { method, body, token: 'expired-token-ccccccccccccccccc' })).status, 401, `${method} ${path} expired`)
+      assert.equal((await request(path, { method, body, token: USER_TOKEN })).status, 403, `${method} ${path} as non-admin`)
+      assert.equal((await request(path, { method, body, token: CUSTOMER_TOKEN })).status, 401, `${method} ${path} with a customer session`)
+    }
+    assert.equal(calls.length, before, 'nothing reached the account services')
+  })
+
+  test('the current email comes from the server for the verified admin', async () => {
+    const res = await request('/api/admin/account', { token: ADMIN_TOKEN })
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await res.json(), { account: { email: 'admin@flonea.test', pendingEmail: '' } })
+    assert.deepEqual(calls.at(-1), ['account', ADMIN_TOKEN])
+  })
+
+  test('email change: format, confirmation and current password are checked before anything reaches Supabase', async () => {
+    const before = calls.length
+    const bad = await request('/api/admin/account/email', { method: 'PUT', token: ADMIN_TOKEN, body: { email: 'not-an-email', confirmEmail: 'not-an-email', currentPassword: '' } })
+    assert.equal(bad.status, 400)
+    assert.deepEqual((await bad.json()).error.fields.map((f) => f.path).sort(), ['currentPassword', 'email'])
+    const mismatch = await request('/api/admin/account/email', { method: 'PUT', token: ADMIN_TOKEN, body: { ...goodEmail, confirmEmail: 'other@example.com' } })
+    assert.equal(mismatch.status, 400)
+    assert.deepEqual((await mismatch.json()).error.fields, [{ path: 'confirmEmail', message: 'The email addresses don’t match.' }])
+    assert.equal(calls.length, before)
+
+    const ok = await request('/api/admin/account/email', { method: 'PUT', token: ADMIN_TOKEN, body: { ...goodEmail, role: 'owner' } })
+    assert.equal(ok.status, 200)
+    assert.deepEqual(await ok.json(), { account: { email: 'new.admin@example.com', pendingEmail: '' }, confirmationRequired: false })
+    const [name, adminId, token, body] = calls.at(-1)
+    assert.deepEqual([name, adminId, token], ['changeEmail', 'u1', ADMIN_TOKEN])
+    assert.deepEqual(body, { email: 'new.admin@example.com', confirmEmail: 'new.admin@example.com', currentPassword: 'Current-Pass-1' }, 'normalised; unknown fields dropped')
+  })
+
+  test('password change: strength, confirmation and a different password are checked first; the new session is returned', async () => {
+    const before = calls.length
+    const weak = await request('/api/admin/account/password', { method: 'PUT', token: ADMIN_TOKEN, body: { currentPassword: 'Current-Pass-1', newPassword: 'linen2026', confirmPassword: 'linen2026' } })
+    assert.equal(weak.status, 400)
+    const weakFields = (await weak.json()).error.fields
+    assert.ok(weakFields.every((f) => f.path === 'newPassword'))
+    assert.ok(weakFields.some((f) => /12 characters/.test(f.message)))
+    const mismatch = await request('/api/admin/account/password', { method: 'PUT', token: ADMIN_TOKEN, body: { ...goodPassword, confirmPassword: 'Linen-Sheets-2026?' } })
+    assert.deepEqual((await mismatch.json()).error.fields, [{ path: 'confirmPassword', message: 'The passwords don’t match.' }])
+    const same = await request('/api/admin/account/password', { method: 'PUT', token: ADMIN_TOKEN, body: { currentPassword: 'Linen-Sheets-2026!', newPassword: 'Linen-Sheets-2026!', confirmPassword: 'Linen-Sheets-2026!' } })
+    assert.equal((await same.json()).error.fields[0].path, 'newPassword')
+    assert.equal(calls.length, before)
+
+    const ok = await request('/api/admin/account/password', { method: 'PUT', token: ADMIN_TOKEN, body: goodPassword })
+    assert.equal(ok.status, 200)
+    assert.equal(ok.headers.get('cache-control'), 'no-store')
+    assert.equal((await ok.json()).session.accessToken, 'new-admin-token-dddddddddddddddd')
+    assert.deepEqual(calls.at(-1), ['changePassword', 'u1', goodPassword])
+  })
+
+  test('passwords never appear in the server logs or in error responses', async () => {
+    const lines = []
+    const capture = (...args) => lines.push(JSON.stringify(args))
+    const localCalls = []
+    const services = fakeServices(localCalls)
+    services.auth.changePassword = async (_admin, body) => {
+      if (body.newPassword.endsWith('503!')) throw unavailable('auth_unavailable', 'Sign-in is not available right now. Please try again in a moment.')
+      throw new Error('unexpected failure')
+    }
+    const app = createApp({ config, services, logger: { info: capture, warn: capture, error: capture }, rateLimits: createRateLimits({ disabled: true }) })
+    const local = app.listen(0, '127.0.0.1')
+    await new Promise((resolve) => local.once('listening', resolve))
+    const send = (path, body) =>
+      fetch(`http://127.0.0.1:${local.address().port}${path}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_TOKEN}` }, body: JSON.stringify(body) })
+    try {
+      const bodies = []
+      for (const [path, body] of [
+        ['/api/admin/account/password', { currentPassword: 'Secret-Current-111', newPassword: 'short', confirmPassword: 'Secret-Mismatch-333' }],
+        ['/api/admin/account/password', { currentPassword: 'Secret-Current-111', newPassword: 'Secret-New-Pass-503!', confirmPassword: 'Secret-New-Pass-503!' }],
+        ['/api/admin/account/password', { currentPassword: 'Secret-Current-111', newPassword: 'Secret-New-Pass-500!', confirmPassword: 'Secret-New-Pass-500!' }],
+        ['/api/admin/account/email', { email: 'x@example.com', confirmEmail: 'x@example.com', currentPassword: 'Secret-Current-111' }],
+      ]) {
+        const res = await send(path, body)
+        bodies.push(await res.text())
+      }
+      assert.ok(lines.length >= 4, 'requests were logged')
+      assert.ok(lines.some((l) => l.includes('request failed')), 'the Supabase outage was logged')
+      assert.ok(lines.some((l) => l.includes('unexpected error')), 'the unexpected failure was logged')
+      for (const text of [...lines, ...bodies]) assert.equal(/Secret-/.test(text), false, text)
+    } finally {
+      local.close()
+    }
+  })
+
+  test('attempts are rate limited (each one checks the current password)', async () => {
+    let last
+    for (let i = 0; i < 12; i++) last = await request('/api/admin/account/password', { method: 'PUT', token: ADMIN_TOKEN, body: { currentPassword: 'x', newPassword: 'weak', confirmPassword: 'weak' } })
+    assert.equal(last.status, 429)
+    assert.equal((await last.json()).error.code, 'rate_limited')
+    // The Admin sign-in has its own counter (exhausted by its own test above, not by these attempts).
+    assert.equal((await request('/api/admin/account', { token: ADMIN_TOKEN })).status, 200)
   })
 })
 

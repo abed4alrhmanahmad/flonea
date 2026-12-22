@@ -13,6 +13,7 @@ import { useToast } from '../../context/ToastContext.jsx'
 import { useConfirm } from '../components/ConfirmContext.jsx'
 import { useUnsavedChanges } from '../components/UnsavedChangesContext.jsx'
 import ImagePicker from '../components/ImagePicker.jsx'
+import AccountSettings from '../components/AccountSettings.jsx'
 import { Card, DemoNote, ErrorSummary, NumberField, PageHeader, SelectField, TextField, Toggle } from '../components/ui.jsx'
 import { deepClone, isEqualJson, removeAt, replaceAt } from '../lib/listUtils.js'
 
@@ -135,7 +136,8 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Store-wide settings used by the storefront, cart and checkout." />
+      <PageHeader title="Settings" description="Your sign-in details, and the store-wide settings used by the storefront, cart and checkout." />
+      <AccountSettings />
       {submitted && <ErrorSummary errors={errors} />}
 
       <div className="adm-grid adm-grid--2">

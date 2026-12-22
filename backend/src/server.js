@@ -50,7 +50,8 @@ const services = {
   storefront,
   checkout: createCheckoutService({ gateway, storefront }),
   newsletter: createNewsletterService({ gateway }),
-  auth: createAuthService({ authApi, gateway }),
+  // allowedOrigins: where the admin's own email-confirmation link may return to (an Admin page there).
+  auth: createAuthService({ authApi, gateway, allowedOrigins: [...config.allowedOrigins, config.publicSiteUrl].filter(Boolean) }),
   account: createAccountService({ authApi, gateway, allowedOrigins: [...config.allowedOrigins, config.publicSiteUrl].filter(Boolean) }),
   // `previews` lets order details carry a short-lived signed URL for a private design preview.
   admin: createAdminService({ storefront, logger, previews: createPreviewStore({ gateway, logger }) }),

@@ -466,6 +466,12 @@ button.adm-flag:hover { border-color: var(--forest); }
 .adm-password .input { padding-right: 2.8rem; }
 .adm-password__toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center; color: var(--text-muted); border-radius: 6px; }
 .adm-password__toggle:hover { color: var(--text); background: var(--beige-50); }
+/* Admin → Settings → sign-in email and password */
+.adm-stack--tight { gap: var(--space-2); }
+.adm-pw-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; font-size: var(--fs-xs); color: var(--text-muted); }
+.adm-pw-rules li { display: flex; align-items: center; gap: 0.4rem; }
+.adm-pw-rules li svg { flex: none; }
+.adm-pw-rules li.is-met { color: var(--forest); }
 .adm-demo-access { padding: var(--space-4); border: 1px dashed var(--champagne); background: #fcf8f1; border-radius: 8px; display: grid; gap: var(--space-2); }
 .adm-demo-access__title { display: inline-flex; align-items: center; gap: 0.4rem; font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text); }
 .adm-demo-access__text { margin: 0; font-size: var(--fs-xs); color: var(--text-muted); }

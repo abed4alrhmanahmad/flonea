@@ -16,7 +16,7 @@ const limiter = (windowMinutes, limit, message, options = {}) =>
 
 export function createRateLimits({ disabled = false } = {}) {
   const pass = (_req, _res, next) => next()
-  if (disabled) return { api: pass, quote: pass, orders: pass, newsletter: pass, login: pass, refresh: pass, accountLogin: pass, register: pass, recover: pass, uploads: pass, ai: pass, customizationStart: pass, customizationGenerate: pass }
+  if (disabled) return { api: pass, quote: pass, orders: pass, newsletter: pass, login: pass, refresh: pass, adminAccount: pass, accountLogin: pass, register: pass, recover: pass, uploads: pass, ai: pass, customizationStart: pass, customizationGenerate: pass }
   return {
     api: limiter(5, 600, 'Too many requests. Please slow down and try again in a few minutes.'),
     quote: limiter(1, 60, 'Too many price checks. Please wait a moment and try again.'),
@@ -24,6 +24,9 @@ export function createRateLimits({ disabled = false } = {}) {
     newsletter: limiter(10, 5, 'Too many sign-up attempts. Please try again later.'),
     login: limiter(15, 10, 'Too many sign-in attempts. Please wait 15 minutes and try again.'),
     refresh: limiter(15, 60, 'Too many session refreshes. Please sign in again in a few minutes.'),
+    // The signed-in admin changing their own email or password: each attempt checks the current password,
+    // so it is limited like a sign-in (its own counter, so it never locks the Admin sign-in itself).
+    adminAccount: limiter(15, 10, 'Too many attempts to change your sign-in details. Please wait 15 minutes and try again.'),
     // Customer accounts (own counters, so shoppers never lock the Admin sign-in and vice versa).
     accountLogin: limiter(15, 10, 'Too many sign-in attempts. Please wait 15 minutes and try again.'),
     // Two limits on sign-ups: attempts of any outcome, and accounts actually created (successful answers only,

@@ -140,7 +140,9 @@ function parseAuthFragment(hash) {
 
 let pendingFragment = null
 if (typeof window !== 'undefined') {
-  pendingFragment = parseAuthFragment(window.location.hash)
+  // A link that returns to the Admin (an admin confirming a new email address) is the Admin's to handle
+  // (admin/auth/adminLink.js): it is never read here, so it can't become a storefront session.
+  pendingFragment = /^\/admin(\/|$)/.test(window.location.pathname) ? null : parseAuthFragment(window.location.hash)
   if (pendingFragment) {
     // Supabase falls back to the Site URL (/) when a redirect isn't allowed: send each link type to its page.
     const home = { recovery: '/reset-password', signup: '/login', invite: '/login', magiclink: '/login', email_change: '/account/settings' }[pendingFragment.type]

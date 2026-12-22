@@ -126,6 +126,19 @@ Checkout errors keep the database's code, a customer-friendly message and the ca
 | `GET /api/admin/session` | Current admin (Bearer token) |
 | `DELETE /api/admin/session` | Signs out (revokes the session's refresh token) |
 
+### Admin account (the signed-in admin's own email and password; Admin → Settings)
+
+Same `Authorization: Bearer <accessToken>` and `admin_users` check as every Admin route. Both changes
+re-check the current password with Supabase Auth first (wrong → `400 wrong_password`); at most 10
+attempts per 15 minutes per IP (`429`). Admin rights follow the user id (`admin_users.user_id`), so
+they stay when the email changes.
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/admin/account` | `{ account: { email, pendingEmail } }`, read fresh from Supabase Auth |
+| `PUT /api/admin/account/email` | `{ email, confirmEmail, currentPassword, redirectTo? }` → `{ account, confirmationRequired }`. With email confirmation off in Supabase the change applies at once; with it on, Supabase emails confirmation links and `pendingEmail` is set until they are opened. `redirectTo` is used only when it is an allowed origin + `/admin/settings` (Supabase must also list it under Redirect URLs). An address in use → `409 email_taken`. |
+| `PUT /api/admin/account/password` | `{ currentPassword, newPassword, confirmPassword }` → `{ session }`. New password: 12–72 characters (at most 72 bytes) with upper- and lowercase letters, a number and a symbol, different from the current one. Supabase then signs out every other session of this admin, including the one that made the request; the response carries the browser's new session. |
+
 ### Admin (header `Authorization: Bearer <accessToken>` on every request)
 
 The token is checked with Supabase Auth on every request (valid, not expired, session not signed out)
@@ -158,7 +171,8 @@ Every Admin change records an activity entry (`admin_activity`, attributed to th
 - Request validation (zod) mirrors the database constraints; unknown fields are dropped; prices sent by
   a browser are ignored.
 - Rate limits per IP (in memory, one instance): API 600 / 5 min, price checks 60 / min, orders 10 /
-  10 min, newsletter 5 / 10 min, sign-in 10 / 15 min, refresh 60 / 15 min.
+  10 min, newsletter 5 / 10 min, sign-in 10 / 15 min, refresh 60 / 15 min, Admin email/password
+  changes 10 / 15 min.
 - `helmet` security headers, CORS restricted to `ALLOWED_ORIGINS`, JSON bodies up to 512 KB,
   `Cache-Control: no-store` on Admin and checkout responses.
 - Logs: one line per request (method, path, status, time). Bodies, tokens, keys and customer details
