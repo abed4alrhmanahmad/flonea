@@ -190,6 +190,14 @@ describe('AI Studio service', () => {
     }
   })
 
+  test('parallel requests cannot spend past the generation cap', async () => {
+    const provider = stubProvider()
+    const service = createAiStudioService({ providers: { cloudflare: provider }, defaultProvider: 'cloudflare', storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: 1 })
+    const results = await Promise.allSettled(['a', 'b', 'c'].map((request) => service.customize({ productId: 'signature-duvet-cover', request })))
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+    assert.ok(results.filter((r) => r.status === 'rejected').every((r) => r.reason.code === 'ai_test_limit_reached'))
+  })
+
   test('the generation budget is enforced server-side and only success consumes it', async () => {
     const provider = stubProvider()
     const service = createAiStudioService({ providers: { cloudflare: provider }, defaultProvider: 'cloudflare', storefront, siteUrl, storageUrl, fetchImpl: imgFetch, maxGenerations: 2 })

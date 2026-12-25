@@ -65,6 +65,8 @@ export function isAllowedReferenceUrl(url, { siteUrl, storageUrl }) {
 
 export function createAiStudioService({ providers, defaultProvider, storefront, siteUrl, storageUrl, fetchImpl = globalThis.fetch, logger, maxGenerations = 2 }) {
   let used = 0
+  /** Generations in progress. They count against the cap, so parallel requests cannot pass it. */
+  let pending = 0
 
   const pick = (name) => {
     const id = name || defaultProvider
@@ -81,7 +83,7 @@ export function createAiStudioService({ providers, defaultProvider, storefront, 
    * provider's own quota, rate limits and billing are untouched and still apply.
    */
   function assertBudget() {
-    if (used >= maxGenerations) {
+    if (used + pending >= maxGenerations) {
       throw forbidden('ai_test_limit_reached', `Test limit reached: ${used}/${maxGenerations} generations used. Restart the server to reset.`)
     }
   }
@@ -140,15 +142,21 @@ export function createAiStudioService({ providers, defaultProvider, storefront, 
       if (!provider.isConfigured) throw unavailable('ai_not_configured', `The "${provider.id}" provider is not configured on this server.`)
       assertBudget()
 
-      const product = await findProduct(productId)
-      const url = resolveImageUrl(product.images?.[0], { siteUrl })
-      if (!url) throw badRequest('no_reference_image', 'That product has no image to customize.')
+      // Reserved before the first await and always released, so a failure still costs nothing.
+      pending += 1
+      let product, url, instruction, result
+      try {
+        product = await findProduct(productId)
+        url = resolveImageUrl(product.images?.[0], { siteUrl })
+        if (!url) throw badRequest('no_reference_image', 'That product has no image to customize.')
 
-      const reference = await loadReference(url)
-      const instruction = buildInstruction({ product, request: request.trim() })
-      const result = await provider.editImage({ instruction, reference, imageSize })
-
-      used += 1 // only a SUCCESSFUL generation consumes the budget
+        const reference = await loadReference(url)
+        instruction = buildInstruction({ product, request: request.trim() })
+        result = await provider.editImage({ instruction, reference, imageSize })
+        used += 1 // only a SUCCESSFUL generation consumes the budget
+      } finally {
+        pending -= 1
+      }
       logger?.info?.('ai studio: customize', { provider: provider.id, product: product.id, model: result.model, ms: result.ms, used, max: unlimited ? 'unlimited' : maxGenerations })
       return {
         product: { id: product.id, name: product.name, referenceUrl: url },

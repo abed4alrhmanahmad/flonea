@@ -16,6 +16,12 @@
 secrets.json
 credentials.json
 service-account*.json
+# May hold registry tokens.
+.npmrc
+# Database exports can contain customer data (migrations are plain .sql and stay tracked).
+*.dump
+*.backup
+*.bak
 
 # ── Dependencies ─────────────────────────────────────────────────────────────
 node_modules/
@@ -40,13 +46,11 @@ tmp/
 .cache/
 
 # ── Local tooling / editor state ─────────────────────────────────────────────
-# .claude/ holds local assistant state and installed skills (reproducible via
-# `npx skills add ...`). To track the skills, add: !.claude/skills/
+# Personal tool settings; not needed to build, run or deploy the app.
 .claude/
 .vscode/
 .idea/
 *.swp
-# Assistant tooling config, not needed to build, run or deploy the app.
 # .mcp.json also embeds the Supabase project reference in its URL.
 .mcp.json
 skills-lock.json
@@ -58,6 +62,8 @@ desktop.ini
 
 # ── Local-only overrides / deploy CLI state ──────────────────────────────────
 *.local
+supabase/.temp/
+supabase/.branches/
 .vercel
 
 # NOTE: generated image variants under frontend/public/images/ are deliberately

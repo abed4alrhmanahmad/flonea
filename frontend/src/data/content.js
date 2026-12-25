@@ -379,7 +379,7 @@ export const DEFAULT_CONTENT = {
     columns: FOOTER_COLUMNS,
     newsletterHeading: 'Join our newsletter',
     newsletterText: 'New collections, care tips and quiet offers — never more than twice a month.',
-    bottomNote: 'All rights reserved. Demo storefront — no real orders or payments.',
+    bottomNote: 'All rights reserved.',
   },
   about: {
     heroEyebrow: 'Our story',
@@ -425,11 +425,10 @@ export const BENEFIT_ICON_NAMES = ['Leaf', 'Wind', 'Feather', 'WashingMachine', 
 export const HELP_PAGES = {
   'shipping-returns': {
     title: 'Shipping & Returns',
-    intro: 'How delivery and returns work at FLONEA (demo policy — for illustration only).',
+    intro: 'Our delivery options, and what to do if you would like to return or exchange an item.',
     sections: [
       ['Delivery', { generated: 'shipping' }],
-      ['Returns', 'Unused items in their original packaging can be returned within 30 days of delivery. Pillows and pillow inserts can only be returned unopened.'],
-      ['Exchanges', 'Need a different size or colour? Contact us and we will help you arrange an exchange.'],
+      ['Returns and exchanges', 'To ask about returning or exchanging an item, please contact us with your order number before sending anything back.'],
     ],
   },
   faq: {
@@ -461,18 +460,25 @@ export const HELP_PAGES = {
   },
   privacy: {
     title: 'Privacy Policy',
-    intro: 'This is a demo storefront.',
+    intro: 'What this website stores, and what it is used for.',
     sections: [
-      ['What we store', 'Your cart and wishlist are saved only in your own browser (localStorage). Nothing is sent to a server.'],
-      ['Forms', 'The newsletter and checkout forms are demonstrations. Information you type is not transmitted or stored remotely.'],
+      ['Orders', 'When you place an order, we store your name, email address, phone number, delivery address, the items you ordered and any notes you add. We use them to prepare and deliver your order and to contact you about it.'],
+      ['Accounts', 'If you create an account, we store your name and email address, and the phone number and delivery address you save to it. Signing in is handled by our account provider, Supabase.'],
+      ['Personalised designs', 'When you personalise an item, your instructions and the product photo are sent to an external AI image service (Cloudflare or Google) to create the preview. When you approve a design, we store the design, its preview and your instructions so that the item can be made.'],
+      ['Newsletter', 'If you subscribe to the newsletter, we store your email address.'],
+      ['In your browser', 'Your cart, your wishlist, your sign-in session and the keys to your personalised designs are kept in your own browser.'],
+      ['Payment details', 'This website does not ask for or store card details.'],
+      ['Questions', 'To ask about the information we hold about you, please use the details on the Contact page.'],
     ],
   },
   terms: {
     title: 'Terms & Conditions',
-    intro: 'This website is a demonstration of the FLONEA shopping experience.',
+    intro: 'How ordering on this website works.',
     sections: [
-      ['Orders', 'No real orders are placed and no payments are taken on this website.'],
-      ['Content', 'Product information, prices, stock levels and reviews are sample content for demonstration purposes.'],
+      ['Orders', 'When you select “Place Order” you are placing a real order. The checkout page shows the full total, including delivery, before you confirm. Prices and stock are checked again when the order is placed.'],
+      ['Payment', 'You pay using one of the methods shown at checkout. No payment is taken online.'],
+      ['Personalised items', 'The preview is an artistic impression of your design, not an exact manufacturing proof. We produce the item from the written design details.'],
+      ['Reviews and ratings', 'Reviews and ratings labelled as samples are examples, not feedback from customers.'],
     ],
   },
 }

@@ -42,7 +42,7 @@ backend, so open the URL Vite prints (e.g. http://127.0.0.1:5173).
 | `NODE_ENV` | no | `production` on a server |
 | `ALLOWED_ORIGINS` | in production | Comma-separated storefront origins allowed to call the API cross-origin, e.g. `https://flonea.com,https://www.flonea.com`. Not needed in development (Vite proxy). |
 | `PUBLIC_SITE_URL` | in production | The storefront's public origin, e.g. `https://flonea.com`. Links in account e-mails (confirm email, reset password, confirm new email) return there; it must also be listed in Supabase → Authentication → URL Configuration → Redirect URLs. In development the Vite origins are used. |
-| `TRUST_PROXY` | behind a proxy | Number of proxies in front of the API (Render / a load balancer: `1`) so rate limits see the real client IP |
+| `TRUST_PROXY` | behind a proxy | Number of proxies in front of the API, so rate limits count each visitor's own IP. Render: `3` (measured on the live service; with a lower number all visitors share one limit). Forged `X-Forwarded-For` values are ignored |
 | `STOREFRONT_CACHE_SECONDS` | no | Public catalog cache, default 15. Admin changes, new orders and cancellations clear it immediately. |
 | `STOREFRONT_STALE_SECONDS` | no | After the cache time, the previous copy is still served instantly for this long (default 60) while a fresh one loads in the background, so visitors don't wait for the database. Only changes made outside the API (e.g. in the SQL editor) can appear up to cache + stale seconds late. `0` turns it off. |
 

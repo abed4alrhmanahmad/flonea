@@ -88,7 +88,7 @@ The website is a static Vite build; it needs the FLONEA API running somewhere (s
 | `/checkout`                  | Checkout → review (server price check) → order confirmation |
 | `/wishlist`                  | Wishlist                                         |
 | `/about`                     | Brand story                                      |
-| `/account`, `/help/:topic`   | Guest account summary, help & policy pages       |
+| `/account`, `/help/:topic`   | Customer account, help & policy pages            |
 | `/admin/*`                   | Admin Dashboard (Supabase Auth, see above)       |
 | `*`                          | 404                                              |
 

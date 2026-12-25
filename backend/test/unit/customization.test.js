@@ -229,6 +229,31 @@ describe('customization sessions', () => {
     assert.equal(provider.calls, 2, 'the provider must not be called past the cap')
   })
 
+  test('parallel requests cannot spend past the daily cap', async () => {
+    const { service, provider } = makeService({ dailyLimit: 1 })
+    const open = await Promise.all([1, 2, 3].map(() => service.start({ productId: 'cloud-pillow' })))
+    const results = await Promise.allSettled(open.map((s) => service.send({ sessionId: s.sessionId, secret: s.secret, message: 'Add Lina in gold' })))
+    assert.equal(provider.calls, 1)
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+    assert.ok(results.filter((r) => r.status === 'rejected').every((r) => r.reason.code === 'daily_limit_reached'))
+  })
+
+  test('one session generates one image at a time, and a failure frees it again', async () => {
+    const { service, provider } = makeService({ maxRevisions: 1 })
+    const s = await service.start({ productId: 'cloud-pillow' })
+    const send = () => service.send({ sessionId: s.sessionId, secret: s.secret, message: 'Add Lina in gold' })
+    const results = await Promise.allSettled([send(), send()])
+    assert.equal(provider.calls, 1)
+    assert.equal(results.find((r) => r.status === 'rejected')?.reason.code, 'generation_in_progress')
+
+    const failing = makeService({ fail: true, dailyLimit: 1 })
+    const f = await failing.service.start({ productId: 'cloud-pillow' })
+    for (let i = 0; i < 2; i += 1) {
+      await assert.rejects(() => failing.service.send({ sessionId: f.sessionId, secret: f.secret, message: 'Add Lina in gold' }), /provider exploded/)
+    }
+    assert.equal(failing.provider.calls, 2)
+  })
+
   test('the global daily cap stops generation across sessions', async () => {
     const { service, provider } = makeService({ dailyLimit: 1 })
     const a = await open(service)

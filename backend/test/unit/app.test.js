@@ -145,6 +145,32 @@ describe('public API', () => {
     assert.equal((await res.json()).error.code, 'checkout_unavailable')
   })
 
+  test('behind the proxies every visitor has their own limits, and a forged X-Forwarded-For changes nothing', async (t) => {
+    // As on Render: the visitor's own headers come first, then the addresses the proxies add (visitor, edge, internal).
+    const own = createApp({ config: { ...config, trustProxy: 3 }, services: fakeServices(calls), logger, rateLimits: createRateLimits() }).listen(0, '127.0.0.1')
+    await new Promise((resolve) => own.once('listening', resolve))
+    t.after(() => own.close())
+    const send = async (path, body, visitor, forged = '') =>
+      (await fetch(`http://127.0.0.1:${own.address().port}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `${forged}${visitor}, 172.70.1.1, 10.1.2.3` },
+        body: JSON.stringify(body),
+      })).status
+    const attempts = [
+      ['/api/orders', {}, 401],
+      ['/api/account/session', { email: 'a@b.co', password: 'wrong-password' }, 200],
+      ['/api/admin/session', { email: 'a@b.co', password: 'wrong-password' }, 401],
+    ]
+    for (const [path, body, normal] of attempts) {
+      for (let i = 0; i < 10; i++) assert.equal(await send(path, body, '203.0.113.1'), normal, `${path} attempt ${i + 1}`)
+      assert.equal(await send(path, body, '203.0.113.1'), 429, `${path}: the 11th attempt is limited`)
+      assert.equal(await send(path, body, '203.0.113.1', '198.51.100.9, '), 429, `${path}: a forged address does not help`)
+      assert.equal(await send(path, body, '203.0.113.2'), normal, `${path}: another visitor is not affected`)
+      // Nor can one visitor use up another's attempts by naming their address.
+      assert.equal(await send(path, body, '203.0.113.3', '203.0.113.2, '), normal)
+    }
+  })
+
   test('newsletter validates and normalises the address', async () => {
     assert.equal((await request('/api/newsletter', { method: 'POST', body: { email: 'nope' } })).status, 400)
     const res = await request('/api/newsletter', { method: 'POST', body: { email: ' Someone@Example.com ' } })

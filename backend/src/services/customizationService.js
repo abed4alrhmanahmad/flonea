@@ -17,7 +17,7 @@
 import { randomUUID, randomBytes, timingSafeEqual, createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import sharp from 'sharp'
-import { badRequest, forbidden, notFound, unauthorized, unavailable } from '../lib/errors.js'
+import { badRequest, conflict, forbidden, notFound, unauthorized, unavailable } from '../lib/errors.js'
 import { applyInstruction, buildPrompt, describeSpec, emptySpec } from '../lib/customizationSpec.js'
 import { applyExactText } from '../lib/embroideryText.js'
 
@@ -81,6 +81,8 @@ export function createCustomizationService({ provider, storefront, loadReference
   }
   let day = new Date(now()).toISOString().slice(0, 10)
   let dailyUsed = 0
+  /** Generations in progress. They count against the daily cap, so parallel requests cannot pass it. */
+  let dailyPending = 0
   /** AI_CUSTOMER_DAILY_LIMIT=0 / "unlimited": the daily cap stops rejecting requests. The
    *  provider's own quota, rate limits and billing are untouched and still apply. */
   const dailyUnlimited = !Number.isFinite(dailyLimit)
@@ -250,9 +252,23 @@ export function createCustomizationService({ provider, storefront, loadReference
       if (s.revisionsUsed >= s.maxRevisions) {
         throw forbidden('revision_limit_reached', `You have used all ${s.maxRevisions} revisions for this design.`)
       }
-      if (dailyUsed >= dailyLimit) {
+      if (s.generating) throw conflict('generation_in_progress', 'Your previous change is still being prepared. Please wait a moment.')
+      if (dailyUsed + dailyPending >= dailyLimit) {
         throw unavailable('daily_limit_reached', 'The design service has reached today’s limit. Please try again tomorrow.')
       }
+      // Reserved before the first await and always released, so a failure still costs nothing.
+      s.generating = true
+      dailyPending += 1
+      try {
+        return await this.generate(s, text)
+      } finally {
+        s.generating = false
+        dailyPending -= 1
+      }
+    },
+
+    /** Runs one generation. Only called by send(), which has checked and reserved the budget. */
+    async generate(s, text) {
 
       const isFirstTurn = !s.preview
       s.spec = applyInstruction(s.spec, text, { maxTextLength: s.config.maxTextLength })

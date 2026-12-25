@@ -132,7 +132,6 @@ function ProductDetail({ product }) {
               <strong>{title}.</strong> {text}
             </p>
           ))}
-          <p className="muted">Demo policy shown for illustration only.</p>
         </div>
       ),
     },
