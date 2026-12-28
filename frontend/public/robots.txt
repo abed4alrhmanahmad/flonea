@@ -2,3 +2,5 @@ User-agent: *
 Allow: /
 # The Admin is not content for search engines.
 Disallow: /admin
+
+Sitemap: https://xn--flnea-h9a.com/sitemap.xml

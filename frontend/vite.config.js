@@ -2,6 +2,7 @@ import path from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { earlyStart } from './src/boot/earlyStart.js'
+import { createSitemap } from './src/seo/sitemap.js'
 
 // The FLONEA API (backend/). In development and `vite preview`, requests to /api are forwarded to it,
 // so the browser talks to one origin and no Supabase key ever reaches the frontend.
@@ -96,8 +97,24 @@ function routePreload() {
   }
 }
 
+/** Writes dist/sitemap.xml from the live catalog (src/seo/sitemap.js). It is as fresh as the last build. */
+function sitemap() {
+  let api = ''
+  return {
+    name: 'flonea-sitemap',
+    apply: 'build',
+    configResolved(config) {
+      api = String(config.env.VITE_API_URL ?? '')
+    },
+    async generateBundle() {
+      const source = await createSitemap({ api, warn: (message) => this.warn(message) })
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), earlyStartScript(), routePreload()],
+  plugins: [react(), earlyStartScript(), routePreload(), sitemap()],
   preview: { host: '127.0.0.1', proxy: apiProxy },
   server: {
     proxy: apiProxy,
