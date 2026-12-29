@@ -28,6 +28,11 @@ const MAX_ACTIVITY = 200
 const ADMIN_REFRESH_MS = 60_000
 const PUBLIC_RETRY_MS = 30_000
 const PUBLIC_REFRESH_AFTER_MS = 5 * 60_000
+/**
+ * The API's answers are a minute or two old at most. One older than this is a copy that was stored on the
+ * way: Google's renderer, for example, can keep what it downloads for weeks.
+ */
+const OLD_ANSWER_AFTER_MS = 60 * 60_000
 
 const clone = (v) => JSON.parse(JSON.stringify(v))
 const nowIso = () => new Date().toISOString()
@@ -49,6 +54,22 @@ function fromPayload(payload) {
   return sanitizeStoreData({ version: STORE_SCHEMA_VERSION, ...payload }, createSeedData(), STORE_SCHEMA_VERSION)
 }
 
+/**
+ * Whether an API answer is surely the whole live catalog, so that a product or collection that isn't in it
+ * doesn't exist. `read` is what the store could use of it; `issues` names missing or unreadable products.
+ */
+function isWholeCatalog({ collections, generatedAt }, read, issues) {
+  if (issues.length || !read.products.length || !Array.isArray(collections)) return false
+  const members = new Map(read.collections.map((c) => [c.id, c.productIds]))
+  return (
+    // When the API finds no collections, it still names the main ones, as hidden.
+    collections.some((c) => c?.enabled) &&
+    // Nothing was dropped: no collection, and no product that a collection names.
+    collections.every((c) => members.has(c?.id) && members.get(c.id).length === c.productIds?.length) &&
+    Date.now() - Date.parse(generatedAt) < OLD_ANSWER_AFTER_MS
+  )
+}
+
 function initialState() {
   const cached = readStorage(STORAGE_KEYS.catalogCache, null)
   if (cached?.version === STORE_SCHEMA_VERSION && cached.data) {
@@ -64,6 +85,7 @@ let paymentMethods = initial.paymentMethods
 /** 'bundled' | 'cache' (placeholder data) → 'api' (live public data) | 'admin' (live admin data). */
 let source = initial.source
 let loadIssues = []
+let wholeCatalog = false
 let publicLoadedAt = 0
 let publicError = null
 let admin = { status: 'idle', error: null }
@@ -116,6 +138,8 @@ function makeSnapshot(previous) {
       source,
       /** True once live data from the API is shown (carts and set drafts are then checked against it). */
       ready: source === 'api' || source === 'admin',
+      /** True when that data is surely the whole live catalog: what isn't in it doesn't exist (seo/pageMeta.js). */
+      complete: source === 'api' && wholeCatalog,
       publicError,
       admin: admin.status,
       adminError: admin.error,
@@ -184,6 +208,7 @@ export function loadStorefront({ force = false } = {}) {
       data = mergeData(data, next)
       paymentMethods = cleanPaymentMethods(payload.paymentMethods)
       loadIssues = issues
+      wholeCatalog = isWholeCatalog(payload, next, issues)
       source = 'api'
       publicError = null
       publicLoadedAt = Date.now()
@@ -619,6 +644,7 @@ export function resetStoreForTests(state = initialState()) {
   paymentMethods = state.paymentMethods
   source = state.source
   loadIssues = []
+  wholeCatalog = false
   publicLoadedAt = 0
   publicError = null
   admin = { status: 'idle', error: null }

@@ -45,7 +45,7 @@ function Studio({ product }) {
   const navigate = useNavigate()
   const { addLine } = useCartActions()
   const { notify } = useToast()
-  useDocumentTitle(`Customize ${product.name} | FLONEA`)
+  useDocumentTitle(`Customize ${product.name}`)
 
   const [availability, setAvailability] = useState(null)
   const [session, setSession] = useState(null)

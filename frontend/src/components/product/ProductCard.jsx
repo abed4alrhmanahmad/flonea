@@ -1,10 +1,10 @@
-import { memo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Heart, Plus } from 'lucide-react'
 import Img from '../ui/Img.jsx'
 import { ColorSwatches } from './Options.jsx'
 import { formatPriceRange } from '../../lib/format.js'
-import { getProductImageKeys } from '../../lib/variants.js'
+import { getDefaultSelection, getProductImageKeys } from '../../lib/variants.js'
 import { roleForProduct } from '../../lib/customSet.js'
 import { SET_MODE_PARAM, SET_MODE_VALUE } from '../../data/setBuilder.js'
 import { useShopActions } from '../../hooks/useShopActions.js'
@@ -39,9 +39,12 @@ function ProductCard({ product, priority = false, setMode = false }) {
   const swapping = Boolean(swap) && swap.from !== images[0]
   const swapReady = () => setSwap((s) => (s && !s.ready ? { ...s, ready: true } : s))
   const forSet = setMode && Boolean(roleForProduct(product))
+  // The colour the product page opens on by itself. The card then links to the product's plain address, the
+  // one search engines should index; ?color= is only added for another colour (Build a Set always needs it).
+  const pageColor = useMemo(() => getDefaultSelection(product)?.color, [product])
   const params = new URLSearchParams()
   if (forSet) params.set(SET_MODE_PARAM, SET_MODE_VALUE)
-  if (color && product.availableColors.length > 1) params.set('color', color)
+  if (color && product.availableColors.length > 1 && (forSet || color !== pageColor)) params.set('color', color)
   const query = params.toString()
   const href = `/products/${product.slug}${query ? `?${query}` : ''}`
   const saved = isWishlisted(product.id)

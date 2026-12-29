@@ -71,5 +71,7 @@ export const SET_MODE_PARAM = 'mode'
 export const SET_MODE_VALUE = 'set'
 
 export const BUILDER_PATH = '/bedding-sets/builder'
+/** Intro of the builder page, also its search-result description. */
+export const BUILDER_INTRO = 'Build a custom bedding set from our Pillows & Pillowcases and Duvet Covers — or shop each piece on its own.'
 export const collectionPathFor = (role, setMode = true) =>
   `/collections/${role.collectionId}${setMode ? `?${SET_MODE_PARAM}=${SET_MODE_VALUE}` : ''}`

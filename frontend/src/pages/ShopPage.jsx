@@ -10,6 +10,7 @@ import FilterPanel from '../components/shop/FilterPanel.jsx'
 import ActiveFilters from '../components/shop/ActiveFilters.jsx'
 import SortSelect from '../components/shop/SortSelect.jsx'
 import SetModeBanner from '../components/product/SetModeBanner.jsx'
+import { SHOP_INTRO } from '../data/catalog.js'
 import { SET_ROLES, collectionPathFor } from '../data/setBuilder.js'
 import { countActiveFilters } from '../lib/filters.js'
 import { pluralize } from '../lib/format.js'
@@ -21,7 +22,7 @@ import { useSetMode } from '../hooks/useSetMode.js'
 import NotFoundPage from './NotFoundPage.jsx'
 import '../styles/shop.css'
 
-const SHOP = { id: 'shop', title: 'Shop All Bedding', subtitle: 'Duvet covers, pillows and complete sets in natural fabrics.', image: 'heroRoom', products: null }
+const SHOP = { id: 'shop', title: 'Shop All Bedding', subtitle: SHOP_INTRO, image: 'heroRoom', products: null }
 
 export default function ShopPage() {
   const { collectionId } = useParams()
@@ -33,7 +34,6 @@ export default function ShopPage() {
 }
 
 function Listing({ collection }) {
-  useDocumentTitle(collection.title)
   const { products, collections } = useCatalog()
   const isShop = collection.id === 'shop'
   // Build a Set mode only applies to the collections that supply a set component, and then only
@@ -47,6 +47,7 @@ function Listing({ collection }) {
   // Collections are shown in their Admin order; "Shop all" keeps the featured sort.
   const { query, sort, filters, results, pageItems, page, pageCount, options, toggleFilter, setQuery, setSort, clearAll, setPage } =
     useProductFilters(base, { manualOrder: !isShop })
+  useDocumentTitle(page > 1 ? `${collection.title} – Page ${page}` : collection.title)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [dense, setDense] = useState(false)
   const activeCount = countActiveFilters(filters)

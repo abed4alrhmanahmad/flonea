@@ -5,7 +5,7 @@ import Img from '../components/ui/Img.jsx'
 import Breadcrumbs from '../components/ui/Breadcrumbs.jsx'
 import QuantitySelector from '../components/ui/QuantitySelector.jsx'
 import Availability from '../components/product/Availability.jsx'
-import { SET_MODE_PARAM, SET_MODE_VALUE, SET_ROLES, collectionPathFor } from '../data/setBuilder.js'
+import { BUILDER_INTRO, SET_MODE_PARAM, SET_MODE_VALUE, SET_ROLES, collectionPathFor } from '../data/setBuilder.js'
 import { useCart } from '../context/CartContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { useSetBuilder } from '../context/SetBuilderContext.jsx'
@@ -28,7 +28,7 @@ export default function SetBuilderPage() {
         <div className="container builder-hero__content">
           <Breadcrumbs items={[{ label: 'Home', to: '/' }, { label: 'Bedding Sets', to: '/collections/bedding-sets' }, { label: 'Set Builder' }]} />
           <h1>Create Your Perfect Set</h1>
-          <p>Build a custom bedding set from our Pillows &amp; Pillowcases and Duvet Covers — or shop each piece on its own.</p>
+          <p>{BUILDER_INTRO}</p>
           <div className="mode-toggle" role="radiogroup" aria-label="How would you like to shop?">
             <button type="button" role="radio" aria-checked={mode === 'set'} className={mode === 'set' ? 'is-active' : ''} onClick={() => setMode('set')}>
               Build a Set <span>(pillows + duvet cover)</span>

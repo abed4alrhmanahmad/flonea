@@ -14,6 +14,9 @@ export const CATEGORIES = [
   { id: 'bedding-sets', name: 'Bedding Sets', singular: 'Bedding Set', blurb: 'Complete your sleep space', image: 'duvetWhite3' },
 ]
 
+/** Intro of the "Shop all" page (/shop), also its search-result description. */
+export const SHOP_INTRO = 'Duvet covers, pillows and complete sets in natural fabrics.'
+
 /**
  * Default collections for the /collections/:id pages. The store turns `categories` into an explicit,
  * ordered product list that the Admin can edit. The "Pillows" collection includes pillow inserts and

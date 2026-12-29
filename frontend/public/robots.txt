@@ -1,6 +1,6 @@
 User-agent: *
 Allow: /
-# The Admin is not content for search engines.
-Disallow: /admin
+# Nothing is disallowed on purpose: private pages carry a noindex tag, and a search engine only sees
+# that tag if it may open the page.
 
 Sitemap: https://xn--flnea-h9a.com/sitemap.xml

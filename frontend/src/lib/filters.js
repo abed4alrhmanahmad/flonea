@@ -9,6 +9,15 @@ export const SORT_OPTIONS = [
 
 export const FILTER_KEYS = ['category', 'size', 'material', 'color', 'price']
 
+/** Products per listing page. */
+export const PAGE_SIZE = 12
+
+/** The page that ?page= opens in a listing of `total` products, never out of range: { page, pageCount }. */
+export function pageOf(total, param) {
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  return { page: Math.min(Math.max(1, parseInt(param ?? '1', 10) || 1), pageCount), pageCount }
+}
+
 export const EMPTY_FILTERS = { category: [], size: [], material: [], color: [], price: [] }
 
 /**

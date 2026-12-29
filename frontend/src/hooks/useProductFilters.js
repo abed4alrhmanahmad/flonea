@@ -1,10 +1,8 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PRICE_RANGES } from '../data/catalog.js'
-import { EMPTY_FILTERS, FILTER_KEYS, SORT_OPTIONS, filterProducts, sortProducts } from '../lib/filters.js'
+import { EMPTY_FILTERS, FILTER_KEYS, PAGE_SIZE, SORT_OPTIONS, filterProducts, pageOf, sortProducts } from '../lib/filters.js'
 import { useCatalog } from '../store/hooks.js'
-
-export const PAGE_SIZE = 12
 
 /**
  * Search, filters, sorting and pagination stored in the URL (?q=&color=sage,white&sort=newest&page=2),
@@ -86,8 +84,7 @@ export function useProductFilters(baseProducts, { manualOrder = false } = {}) {
     }
   }, [baseProducts, optionIndex])
 
-  const pageCount = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
-  const page = Math.min(Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1), pageCount)
+  const { page, pageCount } = pageOf(results.length, params.get('page'))
   const pageItems = results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
   return { query, sort, filters, results, pageItems, page, pageCount, options, toggleFilter, setQuery, setSort, clearAll, setPage }

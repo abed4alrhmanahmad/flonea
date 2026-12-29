@@ -19,6 +19,7 @@ import { QuickAddProvider } from './components/product/QuickAdd.jsx'
 import { getSnapshot, loadStorefront } from './store/store.js'
 import { markAppStarted } from './lib/firstView.js'
 import { startMotion } from './lib/motion.js'
+import HeadTags from './seo/HeadTags.jsx'
 
 /**
  * On a first visit (nothing saved from an earlier visit) the page waits this long, at most, for the
@@ -37,6 +38,7 @@ function mount() {
   createRoot(document.getElementById('root')).render(
     <StrictMode>
       <BrowserRouter>
+        <HeadTags />
         <ToastProvider>
           <CartProvider>
             <WishlistProvider>
